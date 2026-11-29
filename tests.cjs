@@ -23,6 +23,7 @@ for(const [raw,w] of [['2+3×4',14],['sin −30',-.5],['−2ʟ1ʟ3',-7/3],['7∟
 }
 check('M+ value',()=>{state.raw='7';assert.equal(f.addIndependentMemory(),true);assert.equal(state.memVars.M,7);});
 check('M+ expression',()=>{state.raw='2+3';state.resultShown=false;assert.equal(f.addIndependentMemory(),true);assert.equal(state.memVars.M,12);});
+check('M− expression',()=>{state.raw='3';state.resultShown=false;assert.equal(f.addIndependentMemory(-1),true);assert.equal(state.memVars.M,9);});
 check('M clear',()=>{f.clearAllMemory();assert.equal(state.memVars.M,0);});
 check('production scripts parse',()=>{for(const [,sc] of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new Function(sc);});
 console.log(count+' Bernio main editor, math and memory checks passed');
