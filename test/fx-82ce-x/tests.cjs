@@ -49,4 +49,25 @@ const r=[state.raw==='123'&&state.cursor===3];
 state.raw='2+2';state.resultShown=true;state.resultStr='4';state.lastRes={type:'num',v:4};ceSaveHistory();
 state.raw='3+4';state.resultStr='7';state.lastRes={type:'num',v:7};ceSaveHistory();
 r.push(ceBrowseHistory(-1)&&state.raw==='3+4');r.push(ceBrowseHistory(-1)&&state.raw==='2+2');r.push(ceReplayCursor(-1)&&state.cursor===3&&!state.resultShown);return r;`)(st,()=>{});assert.ok(r.every(Boolean));});
+
+const refs=new Function('state',code+'\nreturn {CE_CONSTANTS,CE_CONVERSIONS,ceConstToken,ceConvToken,ceConvert,ceStats,ceStatRows,ceRegression,ceTableRange,ceTableValues,ceTableEval};')(state);
+check('47 constants',()=>assert.equal(refs.CE_CONSTANTS.length,47));
+check('38 conversions',()=>assert.equal(refs.CE_CONVERSIONS.length,38));
+for(let i=0;i<47;i++)check('constant '+refs.CE_CONSTANTS[i][0],()=>assert.equal(run(refs.ceConstToken(i)).numeric,refs.CE_CONSTANTS[i][1]));
+for(let i=0;i<38;i+=2)check('conversion round trip '+refs.CE_CONVERSIONS[i][0],()=>assert.ok(Math.abs(refs.ceConvert(refs.ceConvert(17,i),i+1)-17)<1e-10));
+calc('5'+refs.ceConvToken(1),5/2.54);
+calc('32'+refs.ceConvToken(36),0);
+calc('100'+refs.ceConvToken(37),212);
+calc('2'+refs.ceConstToken(2),599584916);
+check('weighted statistics from manual',()=>{const v=refs.ceStats(refs.ceStatRows([[1,1],[2,2],[3,3],[4,2],[5,1]],false,true));assert.equal(v.n,9);assert.equal(v['x̄'],3);assert.equal(v.Med,3);assert.equal(v['Q₁'],2);assert.equal(v['Q₃'],4);});
+const xx=[1,2,3,4,5];
+for(const [type,fn,a,b,c] of [['lin',x=>2+3*x,2,3],['quad',x=>2+3*x+4*x*x,2,3,4],['log',x=>2+3*Math.log(x),2,3],['exp',x=>2*Math.exp(.3*x),2,.3],['abexp',x=>2*1.5**x,2,1.5],['pow',x=>2*x**3,2,3],['inv',x=>2+3/x,2,3]])check('regression '+type,()=>{const o=refs.ceRegression(xx.map(x=>[x,fn(x),1]),type);const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-7*Math.max(1,Math.abs(y)));near(o.a,a);near(o.b,b);near(o.predict(2.5),fn(2.5));if(c)near(o.c,c);else near(o.inverse(fn(2.5)),2.5);});
+check('log regression from manual',()=>{const q=refs.ceRegression([[170,66,1],[173,68,1],[179,75,1]],'log');assert.ok(Math.abs(q.a+852.1627746)<1e-6);assert.ok(Math.abs(q.b-178.6897969)<1e-6);assert.ok(Math.abs(q.r-.9919863213)<1e-9);});
+check('two function table from manual',()=>assert.deepEqual(refs.ceTableValues('X^2+«1¦2»','X^2-«1¦2»',-1,1,.5,true),[[-1,1.5,.5],[-.5,.75,-.25],[0,.5,-.5],[.5,.75,-.25],[1,1.5,.5]]));
+check('maximum rows one function',()=>assert.equal(refs.ceTableRange(1,45,1,45).length,45));
+check('maximum rows two functions',()=>assert.equal(refs.ceTableRange(1,30,1,30).length,30));
+for(const a of [[1,46,1,45],[1,31,1,30],[1,5,0,45],[5,1,1,45]])check('invalid table range '+a,()=>assert.throws(()=>refs.ceTableRange(...a)));
+check('undefined table value',()=>assert.ok(Number.isNaN(refs.ceTableEval('1/X',0))));
+check('implicit multiplication and preservation of X',()=>{state.memVars.X=17;assert.equal(refs.ceTableEval('2X+1',2),5);assert.equal(state.memVars.X,17);});
+
 console.log(passed+' regression checks passed; no browser test performed.');
