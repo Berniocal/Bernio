@@ -88,4 +88,27 @@ check('multiple expressions, Disp and final result',()=>{let m=multi('3+3:3×3',
 check('new line separates expressions',()=>{let m=multi('1+2\n3+4',null,false,false);assert.equal(m.raw,'1+2');m=multi(m.raw,m.current,true,false);assert.equal(m.raw,'3+4');});
 check('UNDO repeats last undone operation',()=>{const st={raw:'1',cursor:1};const ok=new Function('state','render',history+'\nceRemember();state.raw="12";state.cursor=2;ceUndoEdit();const a=state.raw==="1";ceUndoEdit();return a&&state.raw==="12";')(st,()=>{});assert.ok(ok);});
 
+
+calc('⦅5¦3⦆',125,'125','1');
+calc('5⟰2⟱',25,'25','1');
+calc('2+⦅5¦2⦆',27,'27','1');
+calc('⦉3⦊',1000,'1000','1');
+calc('⦗2⦘',Math.exp(2));
+calc('5⦃3⦄',5000);
+calc('5⦃−3⦄',.005);
+calc('1÷2⦃3⦄',.0005);
+calc('2ℯ',2*Math.E);
+calc('5',5);
+calc('Ans⦃2⦄',500);
+check('missing power base rejected',()=>assert.throws(()=>run('⦅¦3⦆')));
+const powerPretty=html.slice(html.indexOf('function prettySegments'),html.indexOf('function scrollToCaret'));
+check('power editor blank base and exponent, cursor and rendering',()=>{
+ const st={raw:'',cursor:0,drg:'DEG',ans:0,memVars:{},decSep:',',ceLine:false};
+ const editor=new Function('state','render','clearForNewEntry','SUPMARK','let ceWrapNext=false;\n'+powerPretty+'\n'+code+'\nreturn {draw:ceStructuredHTML,power:ceInsertPower,move:ceMoveFraction,insert:ceInsertTemplate};')(st,()=>{},()=>{},'\u2060');
+ editor.power();assert.equal(st.raw,'⦅¦⦆');assert.equal(st.cursor,1);assert.equal((editor.draw(st.raw,st.cursor).match(/ce-slot/g)||[]).length,2);
+ st.raw='⦅5¦⦆';st.cursor=2;editor.move('up');assert.equal(st.cursor,3);
+ st.raw='5';st.cursor=1;editor.power();assert.equal(st.raw,'5⟰⟱');assert.equal((editor.draw(st.raw,st.cursor).match(/ce-slot/g)||[]).length,1);
+ st.raw='5';st.cursor=1;editor.insert('⦃',true);assert.ok(editor.draw(st.raw,st.cursor).includes('×10<sup'));
+});
+
 console.log(passed+' regression checks passed; no browser test performed.');
