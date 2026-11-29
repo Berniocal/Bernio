@@ -2613,6 +2613,7 @@ function equalsKey(){
   }
 
   // běžné "="; další část několikanásobného výrazu má přednost.
+  if(state.resultShown&&!state.editAfterResult&&state.raw.includes('%')&&state.lastRes?.type==='num')return;
   if(state.multiQueue.length&&state.resultShown&&!state.editAfterResult){state.raw=state.multiQueue.shift();state.cursor=state.raw.length;state.repeat=null;evaluate(true);return;}
   if(state.resultShown&&!state.editAfterResult&&state.historyPos!==null){state.historyPos=null;state.historyDraft=null;}
   if (state.resultShown && !state.editAfterResult && state.repeat){
@@ -3305,7 +3306,7 @@ function toScientificDigits(x, sigDigits){
 
   if (ax === 0){
     // 0 -> "0" (jedna číslice), exponent 0
-    const mant = '0';
+    const mant = (0).toFixed(Math.max(0,sigDigits-1)).replace('.',state.decSep===','?',':'.');
     return sign + `<span class="sci"><span class="mant">${mant}</span><span class="pow">×10<sup>0</sup></span></span>`;
   }
 
@@ -3332,7 +3333,6 @@ function toScientificDigits(x, sigDigits){
 
 function toScientificSig(x, sig=10){
   if(!isFinite(x)) return String(x);
-  if(x===0) return '0';
   const s = Math.max(1, Math.min(10, sig|0));
   const sci = x.toExponential(s-1);  // např. "3.3e-1"
   let [mStr, eStr] = sci.split('e');
@@ -3548,7 +3548,7 @@ function updateResultView(){
 
     // 2) Pokud výstup je ve vědeckém zápisu a uživatel je v SCI režimu,
     //    přegeneruj mantisu přesně na počet platných číslic z state.sci (0→10).
-    if (!state.eng && typeof body === 'string' && /class="sci"/.test(body) && state.sci != null){
+    if (!state.eng && !state.dmsDisplay && !state.frac && typeof body === 'string' && /class="sci"/.test(body) && state.sci != null){
       const n = (state.sci|0) === 0 ? 10 : Math.max(1, Math.min(10, state.sci|0));
       body = toScientificDigits(state.lastRes.v, n);
     }
