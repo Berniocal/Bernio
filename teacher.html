@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
 <title>Bernio Teacher – testový režim</title>
 <style>
 :root{color-scheme:light dark;--bg:#f7f8fa;--surface:#fff;--ink:#17212e;--muted:#667085;--line:#e1e5eb;--accent:#2563eb;--accent-ink:#fff;--soft:#f0f3f7;--good:#16803c;--warn:#946000;--bad:#c02b36}
@@ -81,6 +82,7 @@ summary{cursor:pointer;color:var(--muted);font-weight:600;font-size:13px}
 @media(max-width:850px){.wrap{padding:18px 14px}.layout{grid-template-columns:280px minmax(0,1fr);gap:12px}.panel{padding:14px}}
 @media(max-width:650px){header{margin-bottom:16px}.layout{grid-template-columns:1fr}.left{gap:12px}.time-fields{grid-template-columns:1fr 1fr}.time-fields input{font-size:12px;padding:8px 5px}.summary{gap:8px}.metric b{font-size:23px}.panel{padding:16px}.qr-wrap{max-width:200px}}
 @media(max-width:360px){.time-fields{grid-template-columns:1fr}.summary{grid-template-columns:repeat(2,1fr)}}
+.student-editor-row{display:grid;grid-template-columns:32px minmax(0,1fr) 35px;gap:6px;align-items:center}.student-editor-row b{text-align:center}.student-editor-row button{padding:4px}.layout.viewer{grid-template-columns:minmax(0,1fr)}.layout.viewer #setupPanel{display:none}
 </style>
 </head>
 <body>
@@ -93,9 +95,8 @@ summary{cursor:pointer;color:var(--muted);font-weight:600;font-size:13px}
     <button id="localEnd" type="button" disabled title="Uzavře místnost a odstraní záznamy z aktivní databáze.">Ukončit a smazat</button>
   </div>
 </header>
-<div class="panel" style="margin-bottom:16px;display:flex;align-items:end;gap:8px;flex-wrap:wrap" id="authPanel"><div style="flex:1;min-width:170px"><label for="teacherKey">Klíč učitele</label><input id="teacherKey" type="password" autocomplete="off"></div><button id="login" type="button" class="btn">Přihlásit</button><span id="authStatus" class="status" role="status">Nepřihlášeno</span></div>
 <main class="layout">
-  <section class="panel left" aria-label="Testový QR kód">
+  <section class="panel left" id="setupPanel" aria-label="Testový QR kód">
     <h2>Nový QR kód</h2>
     <div><label for="code">Kód místnosti</label><div class="field-row"><input id="code" maxlength="3" placeholder="A7K" autocomplete="off"><button id="randomCode" type="button" title="Náhodný kód" aria-label="Náhodný kód">↻</button></div></div>
     <div class="time-fields">
@@ -103,7 +104,8 @@ summary{cursor:pointer;color:var(--muted);font-weight:600;font-size:13px}
       <div><label for="to">Platnost do</label><input id="to" type="datetime-local"></div>
     </div>
     <button id="nowWindow" class="text-btn" type="button">Od teď na 5 min</button>
-    <div><label for="names">Žáci (volitelně, jeden na řádek, pouze místně)</label><textarea id="names" rows="3" placeholder="Nebo vyplň počet žáků v nastavení" style="width:100%;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;padding:8px"></textarea></div>
+    <div><div class="tools" style="justify-content:space-between"><h2>Žáci</h2><button id="addStudent" type="button">+ Přidat</button></div><div id="studentEditor" style="display:grid;gap:6px"></div></div>
+    <div><label for="duration">Délka písemky (min)</label><input id="duration" type="number" min="1" max="180" value="45"></div>
     <button id="gen" class="btn" type="button" disabled>Generovat QR</button>
     <details id="aliasDetails"><summary>Kódy žáků</summary><pre id="aliasList" style="white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 system-ui"></pre><button id="copyAliases" type="button">Kopírovat kódy</button></details>
     <div class="qr-area">
@@ -114,16 +116,15 @@ summary{cursor:pointer;color:var(--muted);font-weight:600;font-size:13px}
     <details>
       <summary>Nastavení</summary>
       <div class="settings">
-        <div><label for="expected">Počet žáků</label><input id="expected" type="number" min="0" max="200" value="0"></div>
-        <div><label for="duration">Délka písemky (min)</label><input id="duration" type="number" min="1" max="180" value="45"></div>
+        <input id="expected" type="hidden" value="0">
         <div class="tools"><button id="clockStart" type="button">Spustit</button><button id="clockStop" type="button">Zastavit</button><span id="clock" class="clock">—</span></div>
-        <div class="tools"><a id="shareLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none">Otevřít na jiném PC</a><button id="copyLink" type="button" style="display:none">Kopírovat odkaz</button></div>
+        
       </div>
     </details>
-    <details><summary>Dnešní QR kódy</summary><div id="used" class="used">—</div></details>
+    <div id="used" hidden></div>
   </section>
   <section class="panel" aria-label="Přehled žáků">
-    <div class="room-head"><h2>Žáci <span id="curCode" class="room-code">—</span></h2></div>
+    <div class="room-head"><h2>Žáci <span id="curCode" class="room-code">—</span></h2><div class="tools"><a id="shareLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none">Otevřít</a><button id="copyLink" type="button" style="display:none" title="Soukromý odkaz obsahuje jména. Sdílej pouze s oprávněnou osobou.">Sdílet přehled</button></div></div><div id="expiry" class="status"></div>
     <div class="summary">
       <div class="metric"><b id="countAll">—</b><small>Přihlášeno</small></div>
       <div class="metric"><b id="countGood">—</b><small>V pořádku</small></div>
@@ -151,11 +152,17 @@ const MAX_WINDOW_MS = 5 * 60 * 1000;
 const $ = (id)=>document.getElementById(id);
 const codeEl=$('code'), genBtn=$('gen'), usedEl=$('used'), qrCanvas=$('qrcanvas'), toastEl=$('toast');
 
-let teacherKey='',privacyVerified=false,aliasMap={};
-const aliasKey=(day,code)=>'bernio.privacy.aliases.'+day+'.'+code;
-function readAliases(day,code){try{return JSON.parse(sessionStorage.getItem(aliasKey(day,code))||'{}')||{};}catch(_){return {};}}
-function displayAliases(){ $('aliasList').textContent=Object.entries(aliasMap).map(([a,n])=>n+' — '+a).join('\n');}
-function makeAliases(names){const map={};for(const name of names){let a;do{a='Z'+Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();}while(Object.hasOwn(map,a));map[a]=name;}return map;}
+let privacyVerified=false,aliasMap={},roomSession=null,draft={};
+const SESSION_KEY='bernio.privacy.v3.active';
+const tokenOK=t=>typeof t==='string'&&/^[a-f0-9]{64}$/.test(t);
+const numberOK=n=>/^(?:[1-9]|[1-9][0-9])$/.test(n);
+const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+function saveSession(){try{if(roomSession)sessionStorage.setItem(SESSION_KEY,JSON.stringify(roomSession));else sessionStorage.removeItem(SESSION_KEY);}catch(_){}}
+function sanitizeMap(m){const out={};if(m&&typeof m==='object'&&!Array.isArray(m))for(const [k,v] of Object.entries(m))if(numberOK(k)&&typeof v==='string')out[k]=v.slice(0,80);return out;}
+function validSession(x){return !!x&&/^[A-Z0-9]{3}$/.test(x.code)&&/^\d{4}-\d{2}-\d{2}$/.test(x.day)&&tokenOK(x.viewToken)&&Number.isFinite(x.expires)&&x.expires>Date.now()/1000&&x.expires<Date.now()/1000+86400;}
+function displayAliases(){ $('aliasList').textContent=Object.entries(aliasMap).map(([a,n])=>a+(n?' — '+n:'')).join('\n');}
+function renderEditor(){const box=$('studentEditor');box.replaceChildren();const source=roomSession?aliasMap:draft;for(const [n,name] of Object.entries(source)){const row=document.createElement('div');row.className='student-editor-row';const label=document.createElement('b');label.textContent=n;const input=document.createElement('input');input.placeholder='Jméno (nepovinné)';input.maxLength=80;input.value=name;input.oninput=()=>{source[n]=input.value.slice(0,80);if(roomSession){roomSession.names=aliasMap;saveSession();displayAliases();updateShareLink(currentCode);if(lastData)renderRoster(lastData,false);}};const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.disabled=!!roomSession;remove.onclick=()=>{delete draft[n];renderEditor();};row.append(label,input,remove);box.append(row);} $('addStudent').disabled=!!roomSession||Object.keys(draft).length>=99;$('expected').value=Object.keys(source).length;}
+function addStudent(){const free=Array.from({length:99},(_,i)=>String(i+1)).filter(n=>!Object.hasOwn(draft,n));if(!free.length)return;const x=crypto.getRandomValues(new Uint32Array(1))[0];draft[free[x%free.length]]='';renderEditor();}
 function API(p){ return String(API_BASE).replace(/\/+$/,'') + '/' + String(p).replace(/^\/+/, ''); }
 function normalizeCode(s){ return (s||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3); }
 
@@ -164,32 +171,11 @@ function normalizeCode(s){ return (s||'').toUpperCase().replace(/[^A-Z0-9]/g,'')
    Odkaz obsahuje ?code=ABC, takže ho stačí otevřít kdekoliv (učebna, jiný prohlížeč).
    GDPR: žádná data o zařízení, jen kód v URL (stejně jako je na QR). */
 function updateShareLink(code){
-  const a = document.getElementById('shareLink');
-  const b = document.getElementById('copyLink');
-  if(!a || !b) return;
-
-  if(!code){
-    a.style.display = 'none';
-    b.style.display = 'none';
-    return;
-  }
-
-  const u = new URL(location.href);
-  u.searchParams.set('code', code);
-
-  a.href = u.toString();
-  a.style.display = 'inline';
-  b.style.display = 'inline';
-
-  b.onclick = async () => {
-    try{
-      await navigator.clipboard.writeText(u.toString());
-      showToast('Odkaz zkopírován', 'ok');
-    }catch(_){
-      // fallback, když clipboard není povolen
-      prompt('Zkopíruj odkaz:', u.toString());
-    }
-  };
+ const a=$('shareLink'),b=$('copyLink');a.removeAttribute('href');
+ if(!code||!roomSession||!tokenOK(roomSession.viewToken)){a.style.display='none';b.style.display='none';return;}
+ const u=new URL(location.href);u.search='';u.hash='';u.hash='view='+encodeURIComponent(JSON.stringify({code:roomSession.code,day:roomSession.day,viewToken:roomSession.viewToken,expires:roomSession.expires,names:aliasMap}));
+ a.href=u.toString();a.style.display='inline';b.style.display='inline';
+ b.onclick=async()=>{if(!confirm('Odkaz obsahuje jména žáků a soukromý klíč pro sledování. Sdílet jen s oprávněnou osobou?'))return;try{await navigator.clipboard.writeText(u.toString());showToast('Soukromý odkaz zkopírován.');}catch(_){prompt('Soukromý odkaz:',u.toString());}};
 }
 
 function showToast(msg, kind='ok'){
@@ -216,7 +202,7 @@ function toLocalDayStr(ms){
 
 async function fetchJSON(url, init={}) {
   const opts = { mode:'cors', cache:'no-store', ...init };
-  if(privacyVerified&&teacherKey)opts.headers={...(opts.headers||{}),Authorization:'Bearer '+teacherKey};
+  if(roomSession?.ownerToken&&url.endsWith('/api/close'))opts.headers={...(opts.headers||{}),Authorization:'Bearer '+roomSession.ownerToken};
   if (opts.method && opts.method!=='GET' && opts.method!=='HEAD') {
     opts.headers = { ...(opts.headers||{}), 'Content-Type':'application/json' };
   }
@@ -266,7 +252,7 @@ function renderRoster(data, fresh=true){
  const now=lastRosterAt,vset=loadViolations(data.day||activeDay,data.code||currentCode),rows=[];
  let newFlag=false;
  for(const p of data.participants){
-  const alias=String(p.name||'').trim(),name=Object.hasOwn(aliasMap,alias)?aliasMap[alias]+' ('+alias+')':alias,c=classifyParticipant(p,now),detected=c.explicit||c.missing;
+  const alias=String(p.name||'').trim(),name=alias,c=classifyParticipant(p,now),detected=c.explicit||c.missing;
   if(fresh&&detected&&name&&!vset.has(name)){vset.add(name);newFlag=true;}
   const flagged=!!name&&vset.has(name),kind=c.explicit?'bad':c.missing||flagged?'warn':'good';
   if(fresh&&name){
@@ -284,7 +270,7 @@ function renderRoster(data, fresh=true){
  box.replaceChildren();box.className='roster-grid'+(compact?'':' list-mode');
  for(const row of rows.filter(x=>!flagsOnly||x.flagged||x.c.explicit||x.c.missing)){
   const b=document.createElement('button');b.type='button';b.className='student '+row.kind;
-  const n=document.createElement('strong');n.textContent=(row.flagged?'✖ ':'')+(row.name||'Bez přezdívky');
+  const n=document.createElement('strong');n.textContent=(row.flagged?'✖ ':'')+row.name+(aliasMap[row.name]?' · '+aliasMap[row.name]:'');
   const st=document.createElement('small');st.textContent=row.c.label+' · kontakt '+formatAgo(row.c.age);
   const reason=document.createElement('small');reason.textContent=row.c.reason?'Důvod: '+row.c.reason:'Připojen '+formatAgo(row.since);
   b.append(n,st,reason);b.onclick=()=>{selectedName=row.name;showDetails();};box.append(b);
@@ -297,7 +283,7 @@ function showDetails(){
  const box=$('details');box.textContent='';
  if(!selectedName)return;
  const log=events.get(selectedName)||[];
- box.textContent=selectedName+' – události zachycené touto stránkou (od jejího otevření)\n'+log.map(e=>new Date(e.at).toLocaleTimeString('cs-CZ')+' · '+e.label+(e.reason?' ('+e.reason+')':'')).join('\n');
+ box.textContent=selectedName+(aliasMap[selectedName]?' · '+aliasMap[selectedName]:'')+' – události zachycené touto stránkou (od jejího otevření)\n'+log.map(e=>new Date(e.at).toLocaleTimeString('cs-CZ')+' · '+e.label+(e.reason?' ('+e.reason+')':'')).join('\n');
 }
 function escapeHtml(s){
   return String(s||'').replace(/[&<>"']/g, (c)=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -311,7 +297,7 @@ let rosterTimer = 0;
 // Jakmile jednou dojde k porušení pravidel (offline/odešel/locked), u přezdívky zůstane červený křížek.
 // Ukládá se pouze přezdívka v rámci této učitelské stránky (sessionStorage), žádná data o zařízení.
 function violationStoreKey(day, code){
-  return `bernio.violations.privacy.v2.${day || 'day'}.${code || 'code'}`;
+  return `bernio.violations.privacy.v3.${day || 'day'}.${code || 'code'}`;
 }
 function loadViolations(day, code){
   try{
@@ -358,22 +344,26 @@ function clearDashboard(){
 function startRoom(code,day=null){
  if(rosterTimer)clearInterval(rosterTimer);if(pollAbort)pollAbort.abort();
  roomEpoch++;pollBusy=false;lastSuccess=0;activeDay=day;currentCode=code;
- aliasMap=code?readAliases(day||toLocalDayStr(Date.now()),code):{};displayAliases();
- clearDashboard();$('curCode').textContent=code||'—';updateShareLink(code);$('localEnd').disabled=!code||!privacyVerified;
+ aliasMap=code&&roomSession?roomSession.names:{};displayAliases();renderEditor();
+ clearDashboard();$('curCode').textContent=code||'—';updateShareLink(code);$('localEnd').disabled=!code||!roomSession?.ownerToken;
  if(!code){connection('Místní sledování ukončeno.');return;}
  connection('Připojuji se k serveru…','warn');rosterTimer=setInterval(pollRoom,1000);pollRoom();
 }
 async function pollRoom(){
- if(!privacyVerified||!teacherKey||!currentCode||pollBusy)return;
+ if(!privacyVerified||!roomSession||!currentCode||pollBusy)return;
+ if(Date.now()/1000>=roomSession.expires){finishLocal('Platnost místnosti skončila.');return;}
  const epoch=roomEpoch,code=currentCode;pollBusy=true;
  const controller=new AbortController();pollAbort=controller;
  const timeout=setTimeout(()=>controller.abort(),4500);
  try{
-  const res=await fetch(API('api/room')+'/'+encodeURIComponent(code)+'?t='+Date.now(),{cache:'no-store',signal:controller.signal,headers:{Authorization:'Bearer '+teacherKey}});
+  const res=await fetch(API('api/room')+'/'+encodeURIComponent(code)+'?t='+Date.now(),{cache:'no-store',signal:controller.signal,headers:{Authorization:'Bearer '+roomSession.viewToken}});
+  if(epoch!==roomEpoch)return;
+  if(res.status===404||res.status===401){finishLocal('Místnost skončila nebo odkaz není platný.');return;}
   if(!res.ok)throw Error('HTTP '+res.status);
   const data=await res.json();
   if(epoch!==roomEpoch)return;
   if(!data||data.ok===false||!Array.isArray(data.participants)||(data.code&&data.code!==code))throw Error('Neplatná odpověď');
+  if(Number.isFinite(data.expires)){roomSession.expires=Math.min(roomSession.expires,data.expires);saveSession();}
   lastSuccess=Date.now();renderRoster(data);connection('Server dostupný · aktualizováno '+new Date(lastSuccess).toLocaleTimeString('cs-CZ'),'good');
  }catch(e){
   if(epoch===roomEpoch)connection('Nelze ověřit stav žáků. '+(lastSuccess?'Poslední data '+new Date(lastSuccess).toLocaleTimeString('cs-CZ')+'.':'Zatím bez dat.'),'bad');
@@ -406,94 +396,19 @@ async function refreshUsed(){
 
 /* ===== Generování QR přes Worker /api/qr ===== */
 async function generate(){
-  if(!privacyVerified||!teacherKey){showToast('Nejprve se přihlas.','err');return;}
-  const code = normalizeCode(codeEl.value);
-  const fromVal = $('from')?.value || '';
-  const toVal   = $('to')?.value || '';
-
-  if (code.length !== 3) { showToast('Zadej přesně 3 alfanumerické znaky (např. A7K).','err'); return; }
-  if (!fromVal || !toVal) { showToast('Vyplň od–do (datum i čas).','err'); return; }
-
-  const fromMs = new Date(fromVal).getTime();
-  const toMs   = new Date(toVal).getTime();
-  if (!isFinite(fromMs) || !isFinite(toMs)) { showToast('Neplatné datum/čas.','err'); return; }
-  if (toMs <= fromMs) { showToast('Čas DO musí být po čase OD.','err'); return; }
-  if ((toMs - fromMs) > MAX_WINDOW_MS) { showToast('Platnost QR může být maximálně 5 minut.','err'); return; }
-
-  const dayFrom = toLocalDayStr(fromMs);
-  const dayTo   = toLocalDayStr(toMs);
-  if (dayFrom !== dayTo) { showToast('OD a DO musí být ve stejný den.','err'); return; }
-
-  // Lokální blokace: stejný 3místný kód nesmí být v ten den vygenerovaný 2× (v tomhle prohlížeči)
-  const map = loadGenerated();
-  map[dayFrom] = map[dayFrom] || {};
-  if (map[dayFrom][code]) {
-    showToast(`Kód ${code} už byl pro den ${dayFrom} vygenerován.`, 'err');
-
-    // zobraz uložený QR z inner
-    try{
-      const inner = map[dayFrom][code];
-      await drawQR(JSON.stringify({ payload: JSON.stringify(inner) }));
-    }catch{}
-
-    activeQR=map[dayFrom][code];
-    try{ localStorage.setItem(TEACHER_LAST_CODE_KEY, code); }catch(_){}
-    startRoom(code,dayFrom);updateClocks();
-    refreshUsed();
-    return;
-  }
-
-  if(toMs<=Date.now()){showToast('Platnost QR už skončila. Zvol nový čas.','err');return;}
-
-  // posíláme okno v sekundách
-  const fromSec = Math.floor(fromMs / 1000);
-  const toSec   = Math.floor(toMs / 1000);
-  const expSec  = Math.max(1, Math.min(300, toSec - fromSec));
-
-  const labels=$('names').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-  const count=Number($('expected').value);
-  if(!labels.length&&(!Number.isInteger(count)||count<1||count>200)){showToast('Zadej seznam nebo počet žáků (1–200).','err');return;}
-  if(labels.length>200){showToast('Maximálně 200 žáků.','err');return;}
-  const examMinutes=Number($('duration').value);
-  if(!Number.isInteger(examMinutes)||examMinutes<1||examMinutes>180){showToast('Délka písemky musí být 1–180 minut.','err');return;}
-  const assigned=makeAliases(labels.length?labels:Array.from({length:count},(_,i)=>'Žák '+(i+1)));
-  let data;
-  try{
-    data = await fetchJSON(API('api/qr'), {
-      method:'POST',
-      body: JSON.stringify({
-        type: "START",
-        code,
-        day: dayFrom,
-        fromTs: fromSec,
-        toTs: toSec,
-        expSec,
-        aliases:Object.keys(assigned),examMinutes
-      })
-    });
-  }catch(e){
-    showToast('API /api/qr selhalo: ' + String(e.message||e), 'err');
-    return;
-  }
-
-  const inner = data?.inner;
-  if (!inner || inner.code!==code) { showToast('Špatná odpověď z /api/qr','err'); return; }
-
-  // ulož pro přehled a reload (jen kódy+okno)
-  map[dayFrom][code] = inner;
-  map[dayFrom]._last = code;
-  saveGenerated(map);
-
-  activeQR=inner;
-  try{sessionStorage.setItem(aliasKey(dayFrom,code),JSON.stringify(assigned));localStorage.setItem(TEACHER_LAST_CODE_KEY, code);}catch(_){}
-  startRoom(code,dayFrom);aliasMap=assigned;displayAliases();$('aliasDetails').open=true;$('names').value='';$('expected').value=Object.keys(assigned).length;
-  // Existing QR wrapper retained; privacyVersion marks the assigned-code flow.
-  try{await drawQR(JSON.stringify({ payload: JSON.stringify(inner) }));}catch(e){showToast('QR vytvořen, ale nelze jej vykreslit. Obnov stránku.','err');return;}
-  updateClocks();
-  await refreshUsed();
-
-  showToast(`${code} • aktivní ${dayFrom} ${fromVal.slice(11)}–${toVal.slice(11)}`, 'ok');
-
+ if(!privacyVerified||roomSession){showToast('Nejprve ukonči stávající místnost.','err');return;}
+ const code=normalizeCode(codeEl.value),fromMs=new Date($('from').value).getTime(),toMs=new Date($('to').value).getTime(),minutes=Number($('duration').value);
+ const day=toLocalDayStr(fromMs),names=sanitizeMap(draft),aliases=Object.keys(names);
+ if(code.length!==3||!Number.isFinite(fromMs)||!Number.isFinite(toMs)||toMs<=Date.now()||toMs<=fromMs||toMs-fromMs>300000||day!==toLocalDayStr(toMs)){showToast('Zkontroluj kód a platnost QR (max. 5 min).','err');return;}
+ if(!aliases.length){showToast('Přidej alespoň jednoho žáka.','err');return;}
+ if(!Number.isInteger(minutes)||minutes<1||minutes>180){showToast('Délka písemky 1–180 minut.','err');return;}
+ const ownerToken=token(),viewToken=token(),joinToken=token(),fromTs=Math.floor(fromMs/1000),toTs=Math.floor(toMs/1000);
+ const data=await fetchJSON(API('api/qr'),{method:'POST',body:JSON.stringify({type:'START',code,day,fromTs,toTs,expSec:toTs-fromTs,aliases,examMinutes:minutes,ownerToken,viewToken,joinToken})});
+ const inner=data?.inner;if(inner?.privacyVersion!==3||inner.code!==code||inner.joinToken!==joinToken||!Number.isFinite(data.expires))throw Error('Neplatná odpověď serveru.');
+ roomSession={code,day,ownerToken,viewToken,expires:data.expires,names,qr:inner};saveSession();
+ draft={};activeQR=inner;clockEnd=data.expires*1000;startRoom(code,day);$('aliasDetails').open=true;syncControls();
+ try{await drawQR(JSON.stringify({payload:JSON.stringify(inner)}));}catch(_){showToast('Místnost vytvořena, QR nelze vykreslit. Obnov stránku.','err');}
+ updateClocks();showToast('Místnost vytvořena.');
 }
 
 /* ===== Wiring ===== */
@@ -501,7 +416,7 @@ codeEl.addEventListener('input', ()=> codeEl.value = normalizeCode(codeEl.value)
 genBtn.addEventListener('click', async()=>{
  if(genBtn.disabled)return;genBtn.disabled=true;$('localEnd').disabled=true;
  if(soundAuto&&!soundOn)enableSound();
- try{await generate();}catch(e){showToast('QR se nepodařilo zobrazit: '+String(e.message||e),'err');}finally{genBtn.disabled=!privacyVerified;$('localEnd').disabled=!currentCode||!privacyVerified;}
+ try{await generate();}catch(e){showToast('QR se nepodařilo zobrazit: '+String(e.message||e),'err');}finally{syncControls();}
 });
 ['keyup','change'].forEach(ev=>{
   codeEl.addEventListener(ev, e=>{ if(e.key==='Enter') genBtn.click(); });
@@ -510,14 +425,15 @@ genBtn.addEventListener('click', async()=>{
 function toInputDate(d){const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes());}
 function countdown(ms){const n=Math.max(0,Math.ceil(ms/1000));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}
 function updateClocks(){
- const now=Date.now();let msg='QR zatím nevygenerován.';
+ const now=Date.now();if(roomSession&&now>=roomSession.expires*1000){finishLocal('Platnost místnosti skončila.');return;}let msg='QR zatím nevygenerován.';
+ $('expiry').textContent=roomSession?'Sledování končí za '+countdown(roomSession.expires*1000-now):'';
  if(activeQR){const from=Number(activeQR.fromTs)*1000,to=Number(activeQR.toTs)*1000;msg=now<from?'QR se aktivuje za '+countdown(from-now):now<to?'Připojování otevřeno · '+countdown(to-now):'Platnost QR skončila.';}
  $('qrStatus').textContent=msg;$('projectInfo').textContent=msg;
  const clock=clockEnd?(now<clockEnd?countdown(clockEnd-now):'Čas vypršel'):'—';$('clock').textContent=clock;$('projectClock').textContent=clockEnd?'Čas písemky: '+clock:'';
 }
 $('randomCode').onclick=()=>{const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',a=crypto.getRandomValues(new Uint32Array(3));codeEl.value=Array.from(a,x=>chars[x%chars.length]).join('');};
 $('nowWindow').onclick=()=>{const now=new Date();$('from').value=toInputDate(now);$('to').value=toInputDate(new Date(now.getTime()+300000));};
-$('expected').oninput=()=>{if(lastData)renderRoster(lastData,false);};
+$('addStudent').onclick=addStudent;
 $('viewMode').onclick=()=>{compact=!compact;if(lastData)renderRoster(lastData,false);};
 $('onlyFlags').onclick=()=>{flagsOnly=!flagsOnly;$('onlyFlags').setAttribute('aria-pressed',String(flagsOnly));if(lastData)renderRoster(lastData,false);};
 function updateSound(){ $('sound').textContent=soundOn?'Vypnout zvuk':'Zapnout zvuk';$('sound').setAttribute('aria-pressed',String(soundOn)); }
@@ -528,75 +444,45 @@ async function enableSound(){
 }
 $('sound').onclick=()=>{if(soundOn){soundAuto=false;soundOn=false;updateSound();}else{soundAuto=true;enableSound();}};
 
-$('clockStart').onclick=()=>{const mins=Number($('duration').value);if(!Number.isFinite(mins)||mins<1||mins>180){showToast('Zadej 1–180 minut.','err');return;}clockEnd=Date.now()+mins*60000;updateClocks();};
-$('clockStop').onclick=()=>{clockEnd=0;updateClocks();};
+$('clockStart').onclick=()=>{if(roomSession)return;const mins=Number($('duration').value);if(!Number.isFinite(mins)||mins<1||mins>180){showToast('Zadej 1–180 minut.','err');return;}clockEnd=Date.now()+mins*60000;updateClocks();};
+$('clockStop').onclick=()=>{if(roomSession)return;clockEnd=0;updateClocks();};
 $('project').onclick=()=>{if(!qrReady||!activeQR)return;$('projectCanvas').getContext('2d').drawImage(qrCanvas,0,0);$('projectCode').textContent='Bernio · '+activeQR.code;updateClocks();$('projector').hidden=false;};
 $('projectClose').onclick=()=>{$('projector').hidden=true;};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('projector').hidden=true;});
+function syncControls(){
+ const viewer=!!roomSession&&!roomSession.ownerToken;document.querySelector('main').classList.toggle('viewer',viewer);
+ genBtn.disabled=!privacyVerified||!!roomSession;$('localEnd').disabled=!roomSession?.ownerToken;$('localEnd').hidden=viewer;
+ for(const id of ['code','from','to','duration','randomCode','nowWindow','clockStart','clockStop'])$(id).disabled=!!roomSession;
+ $('expected').value=Object.keys(roomSession?aliasMap:draft).length;renderEditor();
+}
+function finishLocal(msg){
+ const old=roomSession;if(old){try{sessionStorage.removeItem(violationStoreKey(old.day,old.code));}catch(_){}}
+ roomSession=null;saveSession();aliasMap={};draft={};startRoom(null);activeQR=null;qrReady=false;clockEnd=0;
+ qrCanvas.getContext('2d').clearRect(0,0,420,420);$('projectCanvas').getContext('2d').clearRect(0,0,420,420);$('project').disabled=true;$('projector').hidden=true;$('aliasDetails').open=false;
+ $('expiry').textContent='';updateClocks();syncControls();connection(msg);$('shareLink').removeAttribute('href');
+}
 $('localEnd').onclick=async()=>{
- if(!privacyVerified||!teacherKey||!currentCode||!confirm('Ukončit místnost a smazat žákovské záznamy z aktivní databáze? Žáci se z režimu musí odhlásit obvyklým způsobem.'))return;
- const day=lastData?.day||activeDay||toLocalDayStr(Date.now()),code=currentCode;
- $('localEnd').disabled=true;genBtn.disabled=true;
- try{const result=await fetchJSON(API('api/close'),{method:'POST',body:JSON.stringify({code,day})});if(!result?.closed)throw Error('Mazání nebylo potvrzeno.');}
- catch(e){showToast('Místnost nebyla potvrzeně smazána: '+e.message,'err');$('localEnd').disabled=false;genBtn.disabled=false;return;}
- try{sessionStorage.removeItem(aliasKey(day,code));}catch(_){}
- genBtn.disabled=false;
- try{sessionStorage.removeItem(violationStoreKey(day,code));localStorage.removeItem(TEACHER_LAST_CODE_KEY);const map=loadGenerated();if(map[day]?._last===code){delete map[day]._last;saveGenerated(map);}}catch(_){}
- startRoom(null);activeQR=null;qrReady=false;clockEnd=0;qrCanvas.getContext('2d').clearRect(0,0,420,420);$('projectCanvas').getContext('2d').clearRect(0,0,420,420);$('project').disabled=true;$('projector').hidden=true;
- const url=new URL(location.href);url.searchParams.delete('code');history.replaceState(null,'',url);$('names').value='';$('aliasDetails').open=false;updateClocks();showToast('Místnost uzavřena, záznamy v aktivní databázi smazány.');
+ if(!roomSession?.ownerToken||!confirm('Ukončit písemku a smazat záznamy z aktivní databáze?'))return;
+ const {code,day}=roomSession;$('localEnd').disabled=true;genBtn.disabled=true;
+ try{const result=await fetchJSON(API('api/close'),{method:'POST',body:JSON.stringify({code,day})});if(!result?.closed)throw Error('Mazání nepotvrzeno.');finishLocal('Písemka ukončena.');}
+ catch(e){showToast('Mazání nepotvrzeno: '+e.message,'err');syncControls();}
 };
-$('copyAliases').onclick=async()=>{try{await navigator.clipboard.writeText($('aliasList').textContent);showToast('Kódy zkopírovány.');}catch(_){showToast('Kódy označ a zkopíruj ručně.','err');}};
-$('login').onclick=async()=>{
- const key=$('teacherKey').value;if(key.length<32){$('authStatus').textContent='Neplatný klíč.';return;}
- $('login').disabled=true;
- try{const health=await fetchJSON(API('api/health'));if(health?.privacyVersion!==2)throw Error('Nový Worker ještě není nasazen.');teacherKey=key;privacyVerified=true;const initialized=await fetchJSON(API('api/init'),{method:'POST',body:'{}'});if(!initialized?.ok)throw Error('Inicializace selhala.');const verified=await fetchJSON(API('api/teacher'));if(!verified?.ok)throw Error('Ověření selhalo.');$('teacherKey').value='';$('teacherKey').disabled=true;$('authStatus').textContent='Přihlášeno';genBtn.disabled=false;$('localEnd').disabled=!currentCode;if(currentCode)pollRoom();}
- catch(e){teacherKey='';privacyVerified=false;$('authStatus').textContent=e.message;genBtn.disabled=true;$('localEnd').disabled=true;$('login').disabled=false;}
-};
+$('copyAliases').onclick=async()=>{try{await navigator.clipboard.writeText($('aliasList').textContent);showToast('Kódy zkopírovány.');}catch(_){showToast('Kódy zkopíruj ručně.','err');}};
+function restore(){
+ let incoming=null;const u=new URL(location.href);
+ if(u.hash.startsWith('#view=')){try{incoming=JSON.parse(decodeURIComponent(u.hash.slice(6)));}catch(_){}u.hash='';u.search='';history.replaceState(null,'',u.toString());
+  if(validSession(incoming)){roomSession={code:incoming.code,day:incoming.day,viewToken:incoming.viewToken,expires:incoming.expires,names:sanitizeMap(incoming.names)};saveSession();}else{connection('Odkaz je neplatný nebo vypršel.','bad');return;}}
+ else {try{const x=JSON.parse(sessionStorage.getItem(SESSION_KEY)||'null');if(validSession(x)){roomSession=x;roomSession.names=sanitizeMap(x.names);}else{if(x?.day&&x?.code)sessionStorage.removeItem(violationStoreKey(x.day,x.code));sessionStorage.removeItem(SESSION_KEY);}}catch(_){}}
+ if(roomSession){activeQR=roomSession.ownerToken?roomSession.qr:null;codeEl.value=roomSession.code;clockEnd=roomSession.expires*1000;if(activeQR){$('from').value=toInputDate(new Date(activeQR.fromTs*1000));$('to').value=toInputDate(new Date(activeQR.toTs*1000));drawQR(JSON.stringify({payload:JSON.stringify(activeQR)})).catch(()=>{});}startRoom(roomSession.code,roomSession.day);}
+}
+(async function init(){
+ const n=new Date();$('from').value=toInputDate(n);$('to').value=toInputDate(new Date(n.getTime()+300000));$('used').textContent='—';
+ restore();syncControls();updateClocks();
+ try{const h=await fetchJSON(API('api/health'));if(h?.privacyVersion!==3)throw Error('Nový Worker ještě není nasazen.');privacyVerified=true;syncControls();if(roomSession)pollRoom();else connection('Připraveno.','good');}
+ catch(e){connection(e.message,'bad');}
+})();
 setInterval(updateClocks,1000);
-/* ===== Init ===== */
-(function initDefaults(){
-  const now = new Date();
-  const pad=(n)=>String(n).padStart(2,'0');
-  const toDTLocal=(d)=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-
-  if ($('from') && !$('from').value) $('from').value = toDTLocal(now);
-  if ($('to') && !$('to').value){
-    const t = new Date(now.getTime()+5*60000);
-    $('to').value = toDTLocal(t);
-  }
-
-  // obnov poslední použitý dnešní kód (jen pro pohodlí učitele)
-  const map = loadGenerated();
-  const today = toLocalDayStr(Date.now());
-  const dayMap = map[today];
-  let last = null;
-  try{ last = localStorage.getItem(TEACHER_LAST_CODE_KEY) || null; }catch(_){ last = null; }
-  if (!last && dayMap && typeof dayMap === 'object') last = dayMap._last || null;
-
-  const requested=normalizeCode(new URL(location.href).searchParams.get('code')||'');
-  if(requested.length===3&&requested!==last)last=requested;
-  const p = (dayMap && typeof dayMap === 'object' && last && dayMap[last]) ? dayMap[last] : null;
-  if (p && typeof p === 'object') {
-    codeEl.value = p.code;
-    $('from').value = toDTLocal(new Date(Number(p.fromTs)*1000));
-    $('to').value   = toDTLocal(new Date(Number(p.toTs)*1000));
-
-    drawQR(JSON.stringify({ payload: JSON.stringify(p) })).catch(()=>{});
-    activeQR=p;startRoom(p.code,today);updateClocks();
-  }
-})();
-
-/* ===== Otevření teacher.html na jiném PC přes URL ?code=ABC ===== */
-(function initFromUrl(){
-  const p = new URL(location.href).searchParams;
-  const urlCode = normalizeCode(p.get('code') || '');
-  if(urlCode.length !== 3) return;
-
-  // Přepni aktuální kód na ten z URL a začni pollovat roster
-  if(activeQR&&activeQR.code!==urlCode){activeQR=null;qrReady=false;$('project').disabled=true;qrCanvas.getContext('2d').clearRect(0,0,420,420);}
-  if(currentCode!==urlCode)startRoom(urlCode);
-})();
-refreshUsed();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){updateClocks();if(roomSession)pollRoom();}});
 </script>
 </body>
 </html>
