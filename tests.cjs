@@ -99,4 +99,18 @@ for(const [raw,w] of [['2°20′30″+0°39′30″',3],['12°34′56″*3.45',4
 check('DRG local conversion in RAD',()=>{ss.drg='RAD';near(mixed.quickEvalToNumber('sin 30ᴰ+1'),1.5);near(mixed.quickEvalToNumber('1+180ᴰ'),1+Math.PI);ss.drg='DEG';});
 for(const [raw,w] of [['1500×12%',180],['660÷880%',75],['2500×15%',375],['3500×25%',875],['300+500%',160],['46−40%',15],['48−40%',20],['15%',.15],['-1500×12%',-180],['(168+98+734)×20%',200]])check('percent '+raw,()=>near(mixed.percentCalculation(raw).v,w));
 
+
+const pctState={raw:'',ans:0,drg:'DEG',memVars:{},resultShown:false,editAfterResult:false,lastRes:null,multiQueue:[],historyPos:null,historyDraft:null};
+const pct=new Function('state','render','updateResultView',[
+ part('function normalizeInput','/* === NOVÉ: helper pro aplikaci'),part('function dmsToDeg','// ===== MĚŘENÍ'),part('function splitLastSimpleAB','function handleAlphaVar'),part('function percentCalculation','function equalsKey'),part('function opAfterResult',"onPD(qs('#btnParR')"),
+ 'function insRaw(s){state.raw+=s;} return {handlePercentImmediate,opAfterResult};'
+].join('\n'))(pctState,()=>{},()=>{pctState.resultShown=true;});
+for(const [raw,op,w] of [['2500×15%','+',2875],['3500×25%','−',2625],['(168+98+734)×20%','−',800]])check('percent key continuation '+raw,()=>{Object.assign(pctState,{raw,resultShown:false,editAfterResult:false});pct.handlePercentImmediate();pct.opAfterResult(op);near(pctState.lastRes.v,w);assert.equal(pctState.lastPercentCtx,null);});
+
+const fmtState={decSep:'.'};
+const fmt=new Function('state',part('function applySep','function formatDecimalFitting')+'\n'+part('function toScientificSig','function toFractionStr')+'\nreturn {toFixedSep,toScientificSig};')(fmtState);
+check('FIX decimal half rounding',()=>{assert.equal(fmt.toFixedSep(1.005,2),'1.01');assert.equal(fmt.toFixedSep(-1.005,2),'-1.01');});
+check('SCI zero significant digits',()=>{assert.ok(fmt.toScientificSig(0,3).includes('0.00'));});
+check('FIX comma separator',()=>{fmtState.decSep=',';assert.equal(fmt.toFixedSep(2.5,2),'2,50');});
+
 console.log(count+' Bernio main editor, math and memory checks passed');
