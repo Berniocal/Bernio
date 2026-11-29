@@ -68,7 +68,7 @@ export default {
      for(let i=0;i<aliases.length;i+=33){const chunk=aliases.slice(i,i+33);statements.push(prep(db,"INSERT INTO privacy_aliases(day,code,alias) VALUES "+chunk.map(()=>"(?,?,?)").join(","),...chunk.flatMap(a=>[day,code,a])));}
      await db.batch(statements);
     }catch(e){if(/unique|constraint/i.test(String(e?.message||e)))return bad("Code already used today",409);throw e;}
-    const inner={type:"START",code,day,ts:t,expSec:to-from,fromTs:from,toTs:to};
+    const inner={type:"START",code,day,ts:t,expSec:to-from,fromTs:from,toTs:to,privacyVersion:2};
     return json({inner,wrapped:{payload:JSON.stringify(inner)}});
    }
    if(path==="/api/join"&&method==="POST"){
