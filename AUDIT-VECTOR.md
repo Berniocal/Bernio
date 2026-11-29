@@ -38,3 +38,11 @@ Cíl: zachovat hlavní aplikaci https://bernio.cz/Bernio/ a její školní zkou�
 - 39c3602: ENG a SHIFT ENG mění exponent po třech, místo přepínače ENG. Přidané testy podle příkladů Casio.
 - 90/90 regresních kontrol, včetně historie 2,4,6 a vícenásobného výrazu 2+3:Ans×4 (5 a 20). Testováno v JS/V8, nikoli na reálném telefonu. Žádné skutečné Teacher záznamy. Aktualizace SW v84.
 - Další: SD/REG četnosti a všech šest regresí, úhlové jednotky DMS v kombinovaných výrazech, procenta, formát a kompletní browser a Teacher testy. Zachovat PWA i QR.
+
+## Další etapa – SD/REG podle fx-82MS
+
+- 5d4cd4c: četnosti v SD (x;f) i REG (x,y;f), skutečné vážené součty a rozptyl, procházení x/y/Freq šipkami, oprava přes =, přidání přes DT, mazání CL, Scl oddělené od Mcl. Četnosti uloženy jako váhy, bez vytváření milionů kopií. Limit četnosti 999999999 je webové implementační rozhodnutí, nikoli ověřený fyzický limit.
+- Kvadratická regrese: koeficient C místo r, třetí stránka S-SUM (Σx³, Σx²y, Σx⁴), predikce x̂₁/x̂₂/ŷ ve správném pořadí; jiné regrese x̂/ŷ. Stabilnější výpočet centrovanými a škálovanými daty. SD neukazuje stránky REG.
+- f5e5973: změna výpočtového režimu a typu regrese vyčistí statistická data, při volbě REG také A–F/X/Y dle návodu; M zůstává.
+- 109/109 regresních kontrol, včetně všech šesti vážených regresí, příkladů SD/lineární a kvadratické regrese z návodu Casio, editace četnosti a dvojice, přidání DT a mazání CL. Simulované klávesové testy; ne skutečný prohlížeč. PWA cache v85.
+- Zbývá: statistické veličiny uvnitř obecných výrazů (např. r² bez mezivýsledku), přesná pravidla Data Full a omezení paměti fyzického Casio, ověření všech klávesových sekvencí v prohlížeči. Dále DMS/DRG, procenta, formát a Bernio Teacher (bez zásahu do živého serveru).
