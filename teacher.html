@@ -1,177 +1,140 @@
 <!doctype html>
 <html lang="cs">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Bernio Teacher – testový režim</title>
-<meta name="color-scheme" content="dark light">
 <style>
-  :root{
-    --bg:#0b1220; --card:#0f172a; --ink:#e5edff; --ink-muted:#9db0d3;
-    --edge:#1e293b; --brand:#3b82f6; --brand-2:#60a5fa; --err:#ef4444;
-  }
-  *{box-sizing:border-box}
-  body{
-    margin:0;
-    background:radial-gradient(1200px 800px at 10% -10%,#0f1b35 0%,#0b1220 55%), var(--bg);
-    color:var(--ink);
-    font:16px/1.45 system-ui,Segoe UI,Roboto,Arial
-  }
-  .wrap{max-width:980px;margin:22px auto;padding:0 18px}
-  .card{
-    background:linear-gradient(180deg,var(--card),#0b1326);
-    border:1px solid var(--edge);
-    border-radius:14px;
-    box-shadow:0 18px 60px rgba(0,0,0,.35);
-    padding:22px 24px
-  }
-  h1{margin:0 0 18px;font-weight:800;letter-spacing:.2px;display:flex;align-items:center;gap:10px}
-  h1::after{content:"";width:10px;height:10px;border-radius:999px;background:#38bdf8;box-shadow:0 0 18px #38bdf8}
-  .row{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end}
-  label{color:var(--ink-muted);font-size:14px}
-
-  .input-white{
-    background:#ffffff !important;
-    color:#111827 !important;
-    border:1px solid #cbd5e1 !important;
-    border-radius:10px; padding:10px 12px; outline:none;
-  }
-  #code{min-width:220px;text-transform:uppercase}
-
-  .btn{
-    padding:12px 16px;
-    background:linear-gradient(180deg,var(--brand),var(--brand-2));
-    color:#06101f;border:none;border-radius:10px;font-weight:800;
-    cursor:pointer; box-shadow:0 6px 24px rgba(59,130,246,.35)
-  }
-  .row #gen{
-    display:block;
-    margin:12px auto 0;
-    flex-basis:100%;
-    width:100%;
-  }
-
-  .qr-wrap{
-    margin:26px auto 18px;
-    display:block;
-    max-width:min(90vw, 480px);
-    background:#ffffff;
-    border-radius:12px;
-    padding:10px;
-    border:1px solid #e5e7eb;
-  }
-  #qrcanvas{
-    display:block;
-    width:100%; height:auto;
-    background:#ffffff; border-radius:6px;
-  }
-
-  .used-block{
-    margin-top:20px;
-    background:#0b1426;border:1px solid var(--edge);
-    border-radius:12px;padding:12px
-  }
-  .hint{color:var(--ink-muted);font-size:13px;margin-bottom:6px}
-  .list{background:#0a1324;border:1px solid var(--edge);border-radius:10px;padding:10px 12px;color:#cbd5e1}
-
-  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);
-         background:#0b1426;border:1px solid var(--edge);color:#e5edff;border-radius:10px;
-         padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.5);display:none}
-  .toast.ok{border-color:rgba(16,185,129,.5)}
-  .toast.err{border-color:rgba(239,68,68,.6)}
-
-  .wrap{max-width:1180px}.card{padding:clamp(14px,3vw,26px)}
-  h1::after{display:none}.sub{color:var(--ink-muted);margin:-12px 0 20px}
-  .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
-  .secondary{background:#152340;color:var(--ink);border:1px solid #334463;border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer}
-  button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,input:focus-visible{outline:2px solid #60a5fa;outline-offset:3px}
-  .main-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:18px;align-items:start}
-  .qr-wrap{margin:12px auto;max-width:360px}.used-block{margin-top:12px}.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0}
-  .metric{background:#142139;border:1px solid var(--edge);border-radius:8px;padding:8px}.metric b{font-size:clamp(18px,3vw,26px);display:block}.metric small{color:var(--ink-muted)}
-  .status{padding:9px 12px;border-radius:8px;background:#172641;color:#cbd5e1}.status.good{color:#86efac}.status.warn{color:#fcd34d}.status.bad{color:#fca5a5}
-  .roster-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:7px}.roster-grid.list-mode{grid-template-columns:1fr}
-  .student{padding:8px;background:#142039;border:1px solid #334155;border-left:4px solid #22c55e;border-radius:7px;min-width:0;cursor:pointer;text-align:left;color:inherit;font:inherit;overflow-wrap:anywhere}
-  .student.warn{border-left-color:#f59e0b}.student.bad{border-left-color:#ef4444}.student small{display:block;color:#b8c5dd;font-size:12px}
-  .student strong{display:block}.student .flag{color:#fca5a5}.details{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
-  .privacy{font-size:12px;color:var(--ink-muted);margin-top:18px}.clock{font-variant-numeric:tabular-nums;font-weight:700}
-  #projector{position:fixed;inset:0;background:#fff;color:#111;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:14px;text-align:center}
-  #projector[hidden]{display:none}#projectCanvas{width:auto;height:auto;max-width:min(86vw,68vh);max-height:68vh;image-rendering:pixelated}
-  #projector h2{margin:0;font-size:clamp(22px,5vw,44px)}#projector .secondary{position:absolute;top:10px;right:10px}
-  @media(max-width:760px){.main-layout{grid-template-columns:1fr}.summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+:root{color-scheme:light dark;--bg:#f7f8fa;--surface:#fff;--ink:#17212e;--muted:#667085;--line:#e1e5eb;--accent:#2563eb;--accent-ink:#fff;--soft:#f0f3f7;--good:#16803c;--warn:#946000;--bad:#c02b36}
+@media(prefers-color-scheme:dark){:root{--bg:#101317;--surface:#181d24;--ink:#edf0f5;--muted:#a0a9b8;--line:#303640;--accent:#6095ff;--accent-ink:#0d192d;--soft:#232a34;--good:#76d49a;--warn:#efbd62;--bad:#ff929a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input,summary{font:inherit}
+button,input{min-height:40px}
+button{cursor:pointer;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-weight:550;white-space:nowrap}
+button:hover:not(:disabled){background:var(--soft)}
+button:disabled{opacity:.42;cursor:default}
+button:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+input{width:100%;min-width:0;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px;font-weight:550}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+h1,h2,p{margin:0}
+h1{font-size:23px;letter-spacing:-.7px;font-weight:700}
+h2{font-size:15px;font-weight:650}
+.wrap{max-width:1220px;margin:auto;padding:28px 24px 36px}
+header{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:24px}
+.header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.status{color:var(--muted);font-size:12px}
+.status.good{color:var(--good)}.status.warn{color:var(--warn)}.status.bad{color:var(--bad);font-weight:600}
+.layout{display:grid;grid-template-columns:320px minmax(0,1fr);gap:24px;align-items:start}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:20px;min-width:0}
+.left{display:flex;flex-direction:column;gap:16px}
+.field-row{display:flex;gap:7px;align-items:center}
+#code{font-weight:650;letter-spacing:.1em;text-transform:uppercase}
+.time-fields{display:grid;gap:10px}
+.btn{color:var(--accent-ink);background:var(--accent);border-color:var(--accent);font-weight:650}
+.btn:hover:not(:disabled){background:var(--accent);filter:brightness(.94)}
+.text-btn{background:transparent;border:0;color:var(--muted);padding:4px 0;min-height:32px;font-size:12px;text-align:left}
+.qr-area{text-align:center;border-top:1px solid var(--line);padding-top:16px}
+.qr-wrap{width:100%;max-width:240px;margin:0 auto 10px;background:white;border-radius:8px;border:1px solid #e4e6eb;padding:6px;overflow:hidden}
+#qrcanvas{width:100%;height:auto;display:block;background:white}
+#qrStatus{margin:8px 0 12px}
+#project{width:100%}
+details{border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;color:var(--muted);font-weight:600;font-size:13px}
+.settings{display:grid;gap:13px;margin-top:14px}
+.tools{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.tools button{min-height:34px;font-size:12px}
+.clock{font-weight:700;font-variant-numeric:tabular-nums;font-size:20px}
+.used{color:var(--muted);font-size:12px;overflow-wrap:anywhere;margin-top:8px}
+.room-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.room-code{font-size:12px;color:var(--muted);margin-left:7px}
+.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:19px 0 17px;border-bottom:1px solid var(--line);margin-bottom:13px}
+.metric{min-width:0}
+.metric b{display:block;font-size:clamp(21px,2.5vw,29px);line-height:1.15;letter-spacing:-.7px;font-variant-numeric:tabular-nums}
+.metric small{display:block;color:var(--muted);font-size:11px;margin-top:5px}
+#countFlag{color:var(--bad)}#countGood{color:var(--good)}
+.roster-toolbar{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:13px}
+.roster-toolbar button{min-height:32px;font-size:12px;padding:5px 10px}
+#roster{min-height:80px;color:var(--muted)}
+.roster-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:7px;align-content:start}
+.roster-grid.list-mode{grid-template-columns:1fr}
+.student{white-space:normal;min-width:0;text-align:left;border-left:3px solid var(--good);padding:9px 10px;overflow-wrap:anywhere;font-weight:400}
+.student.warn{border-left-color:var(--warn)}.student.bad{border-left-color:var(--bad)}
+.student strong{display:block;color:var(--ink);font-size:13px;font-weight:650}
+.student small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+.student small:last-child{display:none}
+.student.warn small,.student.bad small,.list-mode .student small{display:block}
+.details{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted);font-size:12px;line-height:1.7;margin-top:15px;border-top:1px solid var(--line);padding-top:12px}
+.details:empty{display:none}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:0 6px 24px #0002;padding:11px 16px;border-radius:9px;display:none;max-width:calc(100vw - 24px);z-index:20}
+.toast.err{border-color:var(--bad)}
+#projector{position:fixed;inset:0;background:#fff;color:#111;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center}
+#projector[hidden]{display:none}
+#projectCanvas{width:auto;height:auto;max-width:min(86vw,68vh);max-height:68vh;image-rendering:pixelated}
+#projector h2{font-size:clamp(25px,5vw,45px)}
+#projectClose{position:absolute;top:14px;right:14px;background:#fff;color:#111;border-color:#ddd}
+#projectClock{font-size:clamp(24px,5vw,42px)}
+@media(max-width:850px){.wrap{padding:18px 14px}.layout{grid-template-columns:280px minmax(0,1fr);gap:12px}.panel{padding:14px}}
+@media(max-width:650px){header{margin-bottom:16px}.layout{grid-template-columns:1fr}.left{gap:12px}.time-fields{grid-template-columns:1fr 1fr}.time-fields input{font-size:12px;padding:8px 5px}.summary{gap:8px}.metric b{font-size:23px}.panel{padding:16px}.qr-wrap{max-width:200px}}
+@media(max-width:360px){.time-fields{grid-template-columns:1fr}.summary{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="card">
-    <h1>Bernio Teacher</h1><p class="sub">Testový režim · přehled připojených žáků</p>
-
-    <div class="row">
-      <div>
-        <label for="code">Kód (3 znaky)</label><br>
-        <input id="code" maxlength="3" placeholder="A7K" autocomplete="off" class="input-white">
-      </div>
-
-      <div>
-        <label for="from">Aktivní od (datum + čas)</label><br>
-        <input id="from" type="datetime-local" class="input-white">
-      </div>
-
-      <div>
-        <label for="to">Aktivní do (datum + čas)</label><br>
-        <input id="to" type="datetime-local" class="input-white">
-      </div>
-
-      <button id="gen" class="btn">Generovat QR</button>
-    </div>
-
-    <div class="tools">
-      <button id="randomCode" class="secondary" type="button">Náhodný kód</button>
-      <button id="nowWindow" class="secondary" type="button">QR od teď na 5 min</button>
-      <button id="project" class="secondary" type="button" disabled>Promítat QR</button>
-      <button id="sound" class="secondary" type="button" aria-pressed="false">Zapnout zvuk</button>
-      <button id="localEnd" class="secondary" type="button" disabled>Ukončit místní sledování</button>
-    </div>
-    <div id="connection" class="status" role="status">Zatím není vybraná místnost.</div>
-    <div class="main-layout"><section>
-    <div class="qr-wrap"><canvas id="qrcanvas" width="420" height="420"></canvas></div>
-    <div id="qrStatus" class="status">QR zatím nevygenerován.</div>
-    <div class="tools"><label for="expected">Očekávaný počet žáků</label><input id="expected" type="number" min="0" max="200" value="0" class="input-white" style="width:90px"></div>
-    <div class="tools"><label for="duration">Místní odpočet písemky (min)</label><input id="duration" type="number" min="1" max="180" value="45" class="input-white" style="width:90px"><button id="clockStart" class="secondary" type="button">Spustit</button><button id="clockStop" class="secondary" type="button">Zastavit</button><span id="clock" class="clock">—</span></div>
-    <div class="hint">Odpočet je pouze informativní. Neukončuje testový režim v kalkulačkách.</div>
-    </section><section>
-    <div class="used-block">
-      <div class="hint">
-        Přihlášení studenti pro kód <b id="curCode">—</b>:
-        <span style="float:right; font-size:13px">
-          <a id="shareLink" href="#" target="_blank" style="color:#38bdf8;text-decoration:underline;display:none">otevřít na jiném PC</a>
-          <button id="copyLink" type="button" style="margin-left:8px;display:none;padding:4px 8px;border-radius:8px;border:1px solid var(--edge);background:#0b1426;color:#e5edff;cursor:pointer">
-            Kopírovat odkaz
-          </button>
-        </span>
-      </div>
-      <div class="summary">
-        <div class="metric"><small>Přihlášeno</small><b id="countAll">—</b></div>
-        <div class="metric"><small>Bez upozornění</small><b id="countGood">—</b></div>
-        <div class="metric"><small>Upozornění</small><b id="countFlag">—</b></div>
-        <div class="metric"><small>Nepřipojeno</small><b id="countMissing">—</b></div>
-      </div>
-      <div class="tools"><button id="viewMode" class="secondary" type="button">Seznam / mřížka</button><button id="onlyFlags" class="secondary" type="button" aria-pressed="false">Jen upozornění</button></div>
-      <div id="roster" class="list">—</div>
-      <div id="details" class="details hint" aria-live="polite"></div>
-      <div class="hint">Červený křížek zůstává i po obnovení spojení. Výpadek nad 2 s je upozornění, nikoli důkaz podvádění.</div>
-    </div></section></div>
-
-    <div class="used-block">
-      <div class="hint">Vygenerované QR (v ten den nelze znovu stejný 3místný kód):</div>
-      <div id="used" class="list">—</div>
-    </div>
-    <p class="privacy">Přehled událostí je pouze v paměti této stránky; stávající příznaky upozornění jsou v sessionStorage a evidence QR kódů v localStorage. Ukončení místního sledování vyčistí místní seznam a upozornění, nikoliv server. Serverové uchování a mazání dat se touto verzí nemění.</p>
+<header>
+  <h1>Bernio Teacher</h1>
+  <div class="header-actions">
+    <span id="connection" class="status" role="status">Zatím není vybraná místnost.</span>
+    <button id="sound" type="button" aria-pressed="false">Zapnout zvuk</button>
+    <button id="localEnd" type="button" disabled title="Ukončí pouze místní sledování; nemaže data na serveru.">Ukončit sledování</button>
   </div>
+</header>
+<main class="layout">
+  <section class="panel left" aria-label="Testový QR kód">
+    <h2>Nový QR kód</h2>
+    <div><label for="code">Kód místnosti</label><div class="field-row"><input id="code" maxlength="3" placeholder="A7K" autocomplete="off"><button id="randomCode" type="button" title="Náhodný kód" aria-label="Náhodný kód">↻</button></div></div>
+    <div class="time-fields">
+      <div><label for="from">Platnost od</label><input id="from" type="datetime-local"></div>
+      <div><label for="to">Platnost do</label><input id="to" type="datetime-local"></div>
+    </div>
+    <button id="nowWindow" class="text-btn" type="button">Od teď na 5 min</button>
+    <button id="gen" class="btn" type="button">Generovat QR</button>
+    <div class="qr-area">
+      <div class="qr-wrap"><canvas id="qrcanvas" width="420" height="420"></canvas></div>
+      <div id="qrStatus" class="status">QR zatím nevygenerován.</div>
+      <button id="project" type="button" disabled>Promítat QR</button>
+    </div>
+    <details>
+      <summary>Nastavení</summary>
+      <div class="settings">
+        <div><label for="expected">Počet žáků</label><input id="expected" type="number" min="0" max="200" value="0"></div>
+        <div><label for="duration">Místní odpočet (min)</label><input id="duration" type="number" min="1" max="180" value="45"></div>
+        <div class="tools"><button id="clockStart" type="button">Spustit</button><button id="clockStop" type="button">Zastavit</button><span id="clock" class="clock">—</span></div>
+        <div class="tools"><a id="shareLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none">Otevřít na jiném PC</a><button id="copyLink" type="button" style="display:none">Kopírovat odkaz</button></div>
+      </div>
+    </details>
+    <details><summary>Dnešní QR kódy</summary><div id="used" class="used">—</div></details>
+  </section>
+  <section class="panel" aria-label="Přehled žáků">
+    <div class="room-head"><h2>Žáci <span id="curCode" class="room-code">—</span></h2></div>
+    <div class="summary">
+      <div class="metric"><b id="countAll">—</b><small>Přihlášeno</small></div>
+      <div class="metric"><b id="countGood">—</b><small>V pořádku</small></div>
+      <div class="metric"><b id="countFlag">—</b><small>Upozornění</small></div>
+      <div class="metric"><b id="countMissing">—</b><small>Nepřipojeno</small></div>
+    </div>
+    <div class="roster-toolbar"><button id="viewMode" type="button">Seznam / mřížka</button><button id="onlyFlags" type="button" aria-pressed="false">Jen upozornění</button></div>
+    <div id="roster">—</div>
+    <div id="details" class="details" aria-live="polite"></div>
+  </section>
+</main>
 </div>
-<div id="projector" hidden><button id="projectClose" class="secondary" type="button">Zavřít ×</button><h2 id="projectCode">Bernio</h2><canvas id="projectCanvas" width="420" height="420"></canvas><div id="projectInfo"></div><div id="projectCount"></div><div id="projectClock" class="clock"></div></div>
-
+<div id="projector" hidden><button id="projectClose" type="button">Zavřít ×</button><h2 id="projectCode">Bernio</h2><canvas id="projectCanvas" width="420" height="420"></canvas><div id="projectInfo"></div><div id="projectCount"></div><div id="projectClock" class="clock"></div></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
 <script>
 /* ==== nastav BASE URL workeru (bez koncového /) ==== */
