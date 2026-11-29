@@ -145,3 +145,7 @@ Před nasazením pro ostré zkoušky je nutné provést tento end-to-end test. D
 - Obecná mocnina bez základu vloží dvě editovatelná pole (základ a exponent); kurzor začíná v základu a šipka nahoru/vpravo přejde do exponentu. Za již zadaným základem vloží pouze horní pole. Po výsledku zachovává Ans. Prázdný základ po stisku x² nebo x³ dostane samostatné pole s pevným exponentem.
 - SHIFT + log a SHIFT + ln zobrazují 10 a e s editovatelným horním indexem v matematickém režimu. ×10ˣ zobrazuje vědecký zápis s horním indexem místo interního E; exponent je zatím omezen na celé číslo. ALPHA + ×10ˣ vkládá symbol e, nikoli jeho desetinné rozepsání. Lineární režim zachovává vlastní zápis.
 - 146/146 regresních kontrol prošlo v JS prostředí (včetně vykreslovacího HTML, kurzoru, výpočtů a prázdných polí). Fyzické dotykové ovládání zatím nebylo potvrzeno. Commity 643fbc1, 0ba5d42, 488a630.
+
+## Bernio 2 – zveřejnění v rozcestníku
+
+Na žádost uživatele odstraněny oba horní nápisy, zvětšeno písmo vstupu a výsledku, zmenšeny minimální výšky řádků a doplněno přizpůsobení výšce složitějšího výrazu. Název stránky i manifestu Bernio 2; aktualizována izolovaná cache. Rozcestník bernio.cz: Matematika → společné nástroje, vedle původního Bernio (commit 7551272 v Berniocal.github.io). URL kalkulačky zůstává stejná. Regresní sada 146/146; vizuální výsledek na telefonu a nasazení nebyly nezávisle ověřeny.
