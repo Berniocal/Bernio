@@ -1,0 +1,32 @@
+# Bernio 1 – audit Vector W886184 a plán oprav
+
+Cíl: zachovat hlavní aplikaci https://bernio.cz/Bernio/ a její školní zkouškový režim. Nezavádět nový testovací rozcestník. Opravy provádět přímo v hlavním index.html, po každé etapě regresní testy a aktualizace SW.
+
+## Referenční podklady
+
+- Fotografie Vector W886184 od uživatele: dvouřádkový lineární S-V.P.A.M., klávesy odpovídají rodině MS; na klávesnici jsou ON/OFF, REPLAY, SHIFT/ALPHA, M+/M−, DT/CL, INS, ENG a šipka zpět, a b/c / d/c, DMS a šipka zpět, Pol/Rec, nCr/nPr, e, dvojtečka.
+- https://www.hracky-xl.cz/kalkulacka-vedecka-vector/ — potvrzuje model, 240 funkcí a 10+2 míst.
+- Oficiální český referenční návod Casio fx-82MS: https://support.casio.com/global/cs/calc/manual/fx-82MS_85MS_220PLUS_300MS_350MS_cs/
+- Přesný návod Vector W886184 veřejně nedohledán. Casio je funkční reference, nikoli potvrzení shody všech 240 funkcí. Počty zahrnují různé varianty operací, režimy a statistické veličiny.
+
+## Etapy (stav po auditu)
+
+1. [x] Identifikace modelu a soupis kláves.
+2. [x] První oprava editoru: sdílené vizuální jednotky pro renderer, DEL a obě šipky, pevné mocniny jako jednotka MS, odstranění pozůstatků SUPMARK, trig včetně hyperbolických inverzí, Ans, log/ln, Rnd, zlomkové a DMS separátory. SHIFT DEL = přepnutí INS; klávesnice PC používá stejné levé/pravé šipky. DEL při výsledku nezachovává starý výsledek.
+3. [~] Základní výpočty a domény: opravené záporné smíšené zlomky, d/c, záporná trigonometrická hodnota, necelý faktoriál/nPr/nCr, lichá odmocnina, nulový index, tan 90°, konečné výsledky a limit 10^100. Zbývá parser implicitního násobení, priorita unárního mínus a mocnin, auto-dovírání, procenta, EXP, hraniční přesnost, limity, detailní chybové zprávy a umístění kurzoru. Zvláště ručně editované indexy odmocnin (aktuálně prefix jednou jednotkou).
+4. [~] Paměť/ALPHA: M+/M−, RCL/STO, ALPHA e, stav M, CLR, X/Y z Pol/Rec. Zbývá projít všech devět proměnných, chování Ans a CLR podle režimu, opakované použití hodnot a potvrzení všech sekvencí. Ověřit bezpečné vymazání paměti před školním testem.
+5. [ ] REPLAY: historie výpočtů v COMP, ↑/↓, návrat k výrazu a editace, zachování výsledku/Ans; vymazat historii při změně režimu/začátku zkoušky. Zkontrolovat opakované = a rozlišení výsledku vs. úpravy. Více výrazů oddělených dvojtečkou (ALPHA Pol), která je na fotografii.
+6. [~] Vědecké funkce: základní trig/log/exp/mocniny, nCr/nPr, Rnd/Ran#, DMS, Pol/Rec jsou v kódu; ověřeny některé početní příklady. Zbývá přesný Rnd podle FIX/SCI, ENG posuny v obou směrech (SHIFT ENG), úhlové převody DRG a SHIFT DMS, chování při kombinaci DMS s trig, nepřímá násobení, hraniční hodnoty a přesnost.
+7. [~] SD/REG: opraveno zadávání hodnot/párů, opakované DT a CL, příklad SD z návodu. Zbývá četnost přes středník, editace hodnot a četností při procházení dat, procházení REG a přechody režimů, oddělené vymazání statistiky Scl od Mcl, všech šest regresí (Lin, Log, Exp, Pwr, Inv, Quad), koeficienty a predikce x/y, stabilní rozptyl.
+8. [ ] Nastavení a vzhled: kontrola MODE/CLR, FIX/SCI/NORM, desetinného oddělovače, zápisu s mantisou a exponentem, ON/OFF (QR tlačítko je specifické pro Bernio, nezrušit), případně kontrast a limit 79 kroků jen pokud dává smysl pro web. Žádné změny vzhledu bez ověření.
+9. [ ] Testy celé aplikace: skutečné klikání/touch i PC klávesnice, všechny klávesy SHIFT/ALPHA, 300+ generovaných příkladů, statistika, REG, přepínání režimů a okrajové případy. Otestovat více velikostí displeje, mobil a offline PWA.
+10. [ ] Bernio Teacher: porovnat s novějšími Bernio; ne měnit protokol naslepo. Ověřit 5× skutečné AC bez automatického AC při startu, START QR, blokování odchodu, vymazání paměti/historie při startu, opakovaný token, heartbeat, kamera, offline, konec zkoušky; nejprve izolované mock testy bez živých záznamů žáků. Po ověření nasadit případné opravy do hlavní aplikace.
+
+## Testy a historie
+
+- `node tests.cjs` – 69 kontrol přímo z produkčního HTML: vykreslovací jednotky, DEL, posun oběma směry, zlomky, vědecké výpočty, M+/M−/clear a skutečná obsluha DT/CL přes simulaci onPD. Kontroly provedeny v JS/V8 s náhradou Node assert. Bez živých Teacher záznamů.
+- 51ca462: oprava editoru a vybraných matematických hranic.
+- 17751bb: oprava M+, pamětí a statistických vstupů.
+- 4b0eff1: oprava M−, opakovaného DT a CL.
+- 72c31ad: oprava registrace dvojic REG a nové testy.
+- Zatím neověřeno na fyzickém Vector ani v živém mobilním prohlížeči. Neoznačovat úplnou emulaci 240 funkcí za hotovou.
