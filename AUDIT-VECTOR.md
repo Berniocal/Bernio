@@ -7,7 +7,7 @@ Cíl: zachovat hlavní aplikaci https://bernio.cz/Bernio/ a její školní zkou�
 - Fotografie Vector W886184 od uživatele: dvouřádkový lineární S-V.P.A.M., klávesy odpovídají rodině MS; na klávesnici jsou ON/OFF, REPLAY, SHIFT/ALPHA, M+/M−, DT/CL, INS, ENG a šipka zpět, a b/c / d/c, DMS a šipka zpět, Pol/Rec, nCr/nPr, e, dvojtečka.
 - https://www.hracky-xl.cz/kalkulacka-vedecka-vector/ — potvrzuje model, 240 funkcí a 10+2 míst.
 - Oficiální český referenční návod Casio fx-82MS: https://support.casio.com/global/cs/calc/manual/fx-82MS_85MS_220PLUS_300MS_350MS_cs/
-- Přesný návod Vector W886184 veřejně nedohledán. Casio je funkční reference, nikoli potvrzení shody všech 240 funkcí. Počty zahrnují různé varianty operací, režimy a statistické veličiny.
+- Přesný návod Vector W886184 veřejně nedohledán. Na výslovný pokyn uživatele je návod Casio fx-82MS závaznou funkční předlohou Bernio 1; fyzická shoda s Vector zůstává neověřená. Počty zahrnují různé varianty operací, režimy a statistické veličiny.
 
 ## Etapy (stav po auditu)
 
@@ -15,7 +15,7 @@ Cíl: zachovat hlavní aplikaci https://bernio.cz/Bernio/ a její školní zkou�
 2. [x] První oprava editoru: sdílené vizuální jednotky pro renderer, DEL a obě šipky, pevné mocniny jako jednotka MS, odstranění pozůstatků SUPMARK, trig včetně hyperbolických inverzí, Ans, log/ln, Rnd, zlomkové a DMS separátory. SHIFT DEL = přepnutí INS; klávesnice PC používá stejné levé/pravé šipky. DEL při výsledku nezachovává starý výsledek.
 3. [~] Základní výpočty a domény: opravené záporné smíšené zlomky, d/c, záporná trigonometrická hodnota, necelý faktoriál/nPr/nCr, lichá odmocnina, nulový index, tan 90°, konečné výsledky a limit 10^100. Zbývá parser implicitního násobení, priorita unárního mínus a mocnin, auto-dovírání, procenta, EXP, hraniční přesnost, limity, detailní chybové zprávy a umístění kurzoru. Zvláště ručně editované indexy odmocnin (aktuálně prefix jednou jednotkou).
 4. [~] Paměť/ALPHA: M+/M−, RCL/STO, ALPHA e, stav M, CLR, X/Y z Pol/Rec. Zbývá projít všech devět proměnných, chování Ans a CLR podle režimu, opakované použití hodnot a potvrzení všech sekvencí. Ověřit bezpečné vymazání paměti před školním testem.
-5. [ ] REPLAY: historie výpočtů v COMP, ↑/↓, návrat k výrazu a editace, zachování výsledku/Ans; vymazat historii při změně režimu/začátku zkoušky. Zkontrolovat opakované = a rozlišení výsledku vs. úpravy. Více výrazů oddělených dvojtečkou (ALPHA Pol), která je na fotografii.
+5. [~] REPLAY: implementována historie v COMP, ↑/↓, návrat k výrazu a editace, zachování Ans, indikátory historie, vymazání při změně výpočtového režimu/začátku zkoušky. Zkontrolovat opakované = a rozlišení výsledku vs. úpravy. Implementováno postupné vyhodnocování výrazů oddělených dvojtečkou (ALPHA Pol), indikátor Disp. Zbývá ověřit úplné klávesové sekvence v prohlížeči.
 6. [~] Vědecké funkce: základní trig/log/exp/mocniny, nCr/nPr, Rnd/Ran#, DMS, Pol/Rec jsou v kódu; ověřeny některé početní příklady. Zbývá přesný Rnd podle FIX/SCI, ENG posuny v obou směrech (SHIFT ENG), úhlové převody DRG a SHIFT DMS, chování při kombinaci DMS s trig, nepřímá násobení, hraniční hodnoty a přesnost.
 7. [~] SD/REG: opraveno zadávání hodnot/párů, opakované DT a CL, příklad SD z návodu. Zbývá četnost přes středník, editace hodnot a četností při procházení dat, procházení REG a přechody režimů, oddělené vymazání statistiky Scl od Mcl, všech šest regresí (Lin, Log, Exp, Pwr, Inv, Quad), koeficienty a predikce x/y, stabilní rozptyl.
 8. [ ] Nastavení a vzhled: kontrola MODE/CLR, FIX/SCI/NORM, desetinného oddělovače, zápisu s mantisou a exponentem, ON/OFF (QR tlačítko je specifické pro Bernio, nezrušit), případně kontrast a limit 79 kroků jen pokud dává smysl pro web. Žádné změny vzhledu bez ověření.
@@ -30,3 +30,11 @@ Cíl: zachovat hlavní aplikaci https://bernio.cz/Bernio/ a její školní zkou�
 - 4b0eff1: oprava M−, opakovaného DT a CL.
 - 72c31ad: oprava registrace dvojic REG a nové testy.
 - Zatím neověřeno na fyzickém Vector ani v živém mobilním prohlížeči. Neoznačovat úplnou emulaci 240 funkcí za hotovou.
+
+## Další etapa – fx-82MS jako závazná předloha
+
+- 704a843: historie REPLAY s přibližně 150 jednotkami paměti, ALPHA Pol (:), postupné vyhodnocování přes =, PC Enter a šipky, oprava automatického startovního AC a počítání pěti skutečných stisků. Historie se maže při vstupu do zkouškového režimu a výběru výpočtového režimu. AC zachovává historii; úplné chování historie ještě ověřit proti fyzickému zařízení.
+- Priorita: záporné znaménko pod mocninou, pevné x²/x³/x⁻¹ jako postfixové funkce, obecné mocniny zleva doprava, základní implicitní násobení, dovření koncových závorek. Rnd podle FIX/SCI/NORM. Zbývají jemné rozdíly priorit implicitního násobení typu A/B, domény a přesnost.
+- 39c3602: ENG a SHIFT ENG mění exponent po třech, místo přepínače ENG. Přidané testy podle příkladů Casio.
+- 90/90 regresních kontrol, včetně historie 2,4,6 a vícenásobného výrazu 2+3:Ans×4 (5 a 20). Testováno v JS/V8, nikoli na reálném telefonu. Žádné skutečné Teacher záznamy. Aktualizace SW v84.
+- Další: SD/REG četnosti a všech šest regresí, úhlové jednotky DMS v kombinovaných výrazech, procenta, formát a kompletní browser a Teacher testy. Zachovat PWA i QR.
