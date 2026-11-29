@@ -2289,10 +2289,9 @@ onPD(qs('#btnMpm'), ()=>{
   if (!state.shift && !state.alpha && (state.calcMode === 'SD' || state.calcMode === 'REG')) {
     try{
       const raw = (state.raw||'').trim();
-      const v = raw ? quickEvalToNumber(raw) : state.statLastEntry?.mode==='SD'?state.statLastEntry.x:NaN;
-      if (!Number.isFinite(v)) throw new Error('bad');
-
       if (state.calcMode === 'SD') {
+        const v=raw?quickEvalToNumber(raw):state.statLastEntry?.mode==='SD'?state.statLastEntry.x:NaN;
+        if(!Number.isFinite(v))throw new Error('bad');
         state.statX.push(+v);state.statLastEntry={mode:'SD',x:v};
         state.sdBrowsePos = null;
         state.raw=''; state.cursor=0;
@@ -2338,7 +2337,7 @@ onPD(qs('#btnMpm'), ()=>{
     }
   }
 
-  // SHIFT: CL (v SD/REG vymaže statistickou paměť)
+  // SHIFT: CL (v SD/REG odstraní konkrétní záznam), jinak M−.
   if (state.shift){
     state.shift = false;
     if (state.calcMode === 'SD' || state.calcMode === 'REG') {
