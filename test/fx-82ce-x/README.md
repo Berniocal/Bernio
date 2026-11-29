@@ -23,7 +23,7 @@ Zdroj kopie: index.html původní aplikace, blob 35cdae4533091e978cd392aa911d691
 - [ ] Rozšířit přesné výsledky: π, přesné trigonometrické hodnoty, racionalizace složitějších jmenovatelů, přesný Ans a pravidla přechodu na desetinný výstup.
 - [ ] Sjednotit ikony, indikátory, historii výpočtů, chyby a chování při opakovaném =.
 - [ ] Dokončit MENU/SETUP/OPTN včetně pořadí, všech nastavení, úhlových jednotek, formátu čísel, statistik, formátů vstupu a výstupu, resetu a perzistence.
-- [ ] Statistický editor jako tabulka, frekvence, všechny regrese, menu statistických výsledků; stávající SD/REG je prozatím původní režim Bernio.
+- [ ] Statistický editor jako tabulka, frekvence, všechny regrese, menu statistických výsledků – implementován, čeká kontrola kláves a mobilního rozhraní.
 - [ ] Tabulka hodnot f(x), g(x), začátek, konec, krok, navigace v tabulce.
 - [ ] CONST/CONV podle seznamu v manuálu, FACT, RanInt, INS/UNDO, posuny ENG, úplný RESET, QR.
 - [ ] Přesně ověřit všechny popisky, zvláštní funkce, jejich limity a všechny kombinace SHIFT/ALPHA.
@@ -49,7 +49,7 @@ Další akceptační testy v uživatelském rozhraní: zadat zlomek pomocí tla�
 
 ## Vývojový deník – pokračování 29. 11. 2026
 
-**Stav: implementační průchod 2–6, nikoli hotová emulace.** Původní aplikace se nemění. Každý krok je samostatný commit.
+**Stav: implementační průchod 2–9, nikoli hotová emulace.** Původní aplikace se nemění. Každý krok je samostatný commit.
 
 | Etapa | Stav | Commit / testy |
 |---|---|---|
@@ -59,9 +59,9 @@ Další akceptační testy v uživatelském rozhraní: zadat zlomek pomocí tla�
 | 4. Historie, UNDO, INS | základ implementován; INS je zatím přepnutí vkládání/přepisu, vyžaduje porovnání s fyzickým modelem | 89c2819 – 4 testy stavu |
 | 5. SETUP | dva matematické formáty, úhlová jednotka, formát čísel, zlomky, uložení voleb; zbývají řádkové formáty, jazyky a některá nastavení | be11c67 – 5 testů stavu včetně resetu |
 | 6. FACT, RanInt, ENG, RESET | základ funkční; ověřit limity a klávesové sekvence na zařízení | e8ea382, be11c67 – 11 testů funkcí |
-| 7. CONST/CONV | další krok: 47 konstant, 38 převodů podle CE manuálu | čeká |
-| 8. Statistika | editor, četnosti, všechny typy regresí | čeká |
-| 9. Tabulka hodnot | f(x), g(x), rozsah, krok, editace x | čeká |
+| 7. CONST/CONV | 47 konstant CODATA 2014, 38 převodů, kategorie a klávesy dle návodu; hodnoty a ovládání porovnat s přístrojem | a332d09 – 73 kontrol |
+| 8. Statistika | editor, četnosti, 7 typů regrese, výsledky a odhady; kontrola UI zbývá | d591023, 4459cba – 30 kontrol jádra |
+| 9. Tabulka hodnot | f(x), g(x), rozsah, krok, editace x, limit 45/30; kontrola UI zbývá | 4343761 – 15 kontrol jádra |
 | 10. PWA a QR | vlastní manifest, cache a kompatibilní QR | čeká |
 | 11. Porovnání s kalkulátorem | test v prohlížeči, Android, fyzické zařízení | čeká |
 
@@ -75,3 +75,19 @@ Soubor `tests.cjs` umožňuje opakovat testy výpočetního jádra příkazem `n
 2. Dokončit příkazy CONST/CONV: přesné skupiny, čísla a symboly podle českého PDF návodu https://dwn.alza.cz/manual/137218. V české distribuci jsou tyto funkce uvedeny; evropská produktová stránka uvádí odlišný počet funkcí, proto má přednost CE návod a klávesnice.
 3. Dokončit více výrazů oddělených dvojtečkou, řádkové režimy a přesné výsledky mimo současný omezený symbolický rozsah (např. π² není dosud symbolicky podporováno).
 4. Statistický editor a funkční tabulka; teprve poté QR, PWA a porovnání s fyzickou kalkulačkou. Neoznačovat vývojové zástupné položky jako hotové.
+
+## Vývojový deník – etapy 7 až 9
+
+- **CONST/CONV:** všechny položky z referenční tabulky manuálu (str. 25) jsou v aplikaci. Použity hodnoty CODATA 2014, nikoli nové definice SI. Faktory převodů vycházejí z NIST SP 811 a definic jednotek. Jednotlivé numerické hodnoty ještě porovnat s displejem fyzického modelu, zejména zaokrouhlení a veličiny s více možnými konvencemi (např. Vₘ, hp, cal). Kategorie, stránkování a písmenkové zkratky jsou implementovány; vzhled menu zatím není přesnou kopií LCD.
+- **Statistika:** nové výpočetní jádro s váženými součty, průměrem, rozptyly, směrodatnými odchylkami, mediánem a kvartily, sedm regresních modelů včetně predikce a inverze. Nový editor používá 160/80/53 řádků podle počtu sloupců. Připojeno MENU 2, OPTN, editace buněk, mazání a vkládání řádků. Statistická proměnná se zatím vkládá jako číselná hodnota a odhad se vyhodnotí okamžitě do výrazu; přesnou symbolickou a klávesovou shodu ještě ověřit. Některé podnabídky potřebují přesné stránkování.
+- **Tabulka hodnot:** MENU 3, zadání f(x) a volitelně g(x), výběr začátku, konce a kroku, 45/30 řádků, šipky, editace x, přepočet příslušného řádku, neplatná hodnota a chybný rozsah. Zatím bez prohlížečového ověření.
+- **Regrese:** tests.cjs rozšířen; 120 kontrol prošlo v JS prostředí s náhradou Node fs/path/assert. Nejde o test v reálném prohlížeči ani na zařízení. Commit f6d38fa.
+
+### Následující pořadí (aktuální, má přednost před staršími poznámkami)
+
+1. Ověřit stránku v prohlížeči a projít fyzické klávesové sekvence: CONST/CONV, MENU 2/3, OPTN, tabulkový editor, RESET, SETUP, S⇔D a historie. Zkontrolovat správnost menu, přepínání obrazovek, zobrazení a návraty AC. Opravit případné chyby před aktivací offline cache.
+2. Dokončit řádkový režim, více výrazů oddělených dvojtečkou, kontrast, formát a stavové indikátory. Přesné výsledky mimo současný rozsah, další detaily statistického editoru a přesná znaménka/chybové stavy.
+3. Vlastní manifest a izolovaný service worker. Žádné sdílení produkční cache nebo zkouškového režimu. QR musí používat skutečný podporovaný formát, jinak zůstat označen jako nedokončený.
+4. Porovnat se skutečnou fx-82CE X, ověřit mobilní dotykové ovládání a případně teprve poté přidat do rozcestníku.
+
+Zdroje: https://dwn.alza.cz/manual/137218 (str. 15–19, 25); https://zenodo.org/records/22826/files/CODATA_Recommended_Values_for_Fundamental_Physical_Constants_2014.pdf ; https://www.nist.gov/pml/special-publication-811/nist-guide-si-appendix-b-conversion-factors/nist-guide-si-appendix-b8 .
