@@ -6,8 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
-<meta name="apple-mobile-web-app-title" content="Bernio 82 – test">
-<title>Bernio 82 – vývojová verze</title>
+<meta name="apple-mobile-web-app-title" content="Bernio 2">
+<title>Bernio 2</title>
 <style>  
   :root{  
     --case:#203347; --lcd:#e9f0da; --lcd-text:#112016;  
@@ -327,10 +327,23 @@ body.exam-on .calc{
 .botgrid .legend.alpha{color:#ff9eae}
 .pink .legend{color:#594000}
 .pink .legend.alpha{color:#8f2540}
-</style><style>.ce-root{display:inline-flex;align-items:baseline;vertical-align:middle}.ce-root>span{border-top:1.5px solid currentColor;padding:.04em .1em}.ce-root>sup{font-size:.52em;align-self:flex-start}.ce-exp{font-size:.68em;vertical-align:super}#exprWrap,.res{min-height:2em;height:auto;overflow-x:hidden}.ce-frac .ce-frac{font-size:.85em}</style><style>.ce-overwrite .caret{background:currentColor;width:.5em;opacity:.7}</style><style>#ceGrid{position:absolute;inset:15px 3px 3px;background:var(--lcd);color:var(--lcd-text);z-index:2;overflow:auto;padding:2px;font:13px ui-monospace,monospace}#ceGrid[hidden]{display:none}#ceGrid table{width:100%;border-collapse:collapse;table-layout:fixed}#ceGrid th,#ceGrid td{border:1px solid #87978b;text-align:right;padding:2px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#ceGrid th:first-child{width:2em}#ceGrid td.sel{background:#263b30;color:white}#ceGrid .ce-entry{position:sticky;bottom:0;background:var(--lcd);border-top:1px solid #789080;min-height:1em;font-size:13px}#ceGrid .ce-stat-value{display:flex;justify-content:space-between;padding:1px 5px}</style><style>.res{width:100%;min-width:0;font-weight:600}.display{min-height:122px}.ce-line #exprWrap{white-space:normal;overflow:auto;max-height:4.6em;font-size:clamp(16px,4.7vw,22px)}.ce-line #expr{white-space:pre-wrap;overflow-wrap:anywhere}.ce-line.ce-small #exprWrap{font-size:clamp(12px,3.8vw,16px);max-height:6.9em}.ce-line .res{font-size:clamp(16px,4.7vw,22px)}.badge{font-size:10px}.badges{gap:5px}.ce-line.ce-overwrite .caret{height:.3em}</style><style>#ceMenu button[hidden]{display:none}#ceMenu{padding:1px 3px}#ceMenu button{padding:2px 4px;line-height:1.15;font-size:12px}#ceMenu>b{display:block;font-size:11px;line-height:1.2}</style><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg" type="image/svg+xml"><meta name="theme-color" content="#30343b"><style>.ce-power{display:inline-block;white-space:nowrap;vertical-align:baseline}.ce-exp .ce-slot{min-width:.55em;min-height:.75em;box-sizing:border-box}.ce-slot{border:1px solid currentColor;opacity:.7}</style></head>
+</style><style>.ce-root{display:inline-flex;align-items:baseline;vertical-align:middle}.ce-root>span{border-top:1.5px solid currentColor;padding:.04em .1em}.ce-root>sup{font-size:.52em;align-self:flex-start}.ce-exp{font-size:.68em;vertical-align:super}#exprWrap,.res{min-height:2em;height:auto;overflow-x:hidden}.ce-frac .ce-frac{font-size:.85em}</style><style>.ce-overwrite .caret{background:currentColor;width:.5em;opacity:.7}</style><style>#ceGrid{position:absolute;inset:15px 3px 3px;background:var(--lcd);color:var(--lcd-text);z-index:2;overflow:auto;padding:2px;font:13px ui-monospace,monospace}#ceGrid[hidden]{display:none}#ceGrid table{width:100%;border-collapse:collapse;table-layout:fixed}#ceGrid th,#ceGrid td{border:1px solid #87978b;text-align:right;padding:2px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#ceGrid th:first-child{width:2em}#ceGrid td.sel{background:#263b30;color:white}#ceGrid .ce-entry{position:sticky;bottom:0;background:var(--lcd);border-top:1px solid #789080;min-height:1em;font-size:13px}#ceGrid .ce-stat-value{display:flex;justify-content:space-between;padding:1px 5px}</style><style>.res{width:100%;min-width:0;font-weight:600}.display{min-height:122px}.ce-line #exprWrap{white-space:normal;overflow:auto;max-height:4.6em;font-size:clamp(16px,4.7vw,22px)}.ce-line #expr{white-space:pre-wrap;overflow-wrap:anywhere}.ce-line.ce-small #exprWrap{font-size:clamp(12px,3.8vw,16px);max-height:6.9em}.ce-line .res{font-size:clamp(16px,4.7vw,22px)}.badge{font-size:10px}.badges{gap:5px}.ce-line.ce-overwrite .caret{height:.3em}</style><style>#ceMenu button[hidden]{display:none}#ceMenu{padding:1px 3px}#ceMenu button{padding:2px 4px;line-height:1.15;font-size:12px}#ceMenu>b{display:block;font-size:11px;line-height:1.2}</style><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg" type="image/svg+xml"><meta name="theme-color" content="#30343b"><style>.ce-power{display:inline-block;white-space:nowrap;vertical-align:baseline}.ce-exp .ce-slot{min-width:.55em;min-height:.75em;box-sizing:border-box}.ce-slot{border:1px solid currentColor;opacity:.7}</style><style id="bernio2-display">
+/* More space for the LCD: no brand/model header, compact two-line layout. */
+.calc{grid-template-rows:auto auto;padding-top:10px;gap:10px}
+.display{min-height:0;padding:19px 10px 8px;grid-template-rows:auto auto;align-content:start;gap:3px}
+#exprWrap,.ce-line #exprWrap{font-size:clamp(26px,8.6vw,42px);line-height:1.12;min-height:1.18em;height:auto;padding-block:2px;max-height:none;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+#expr{line-height:1.12;padding-right:3px}
+.line2{min-height:0;align-items:center}
+.res,.ce-line .res{font-size:clamp(28px,9vw,44px);line-height:1.12;min-height:1.18em;height:auto;padding-block:2px;overflow-x:auto;overflow-y:hidden;justify-content:safe flex-end;scrollbar-width:none}
+#exprWrap::-webkit-scrollbar,.res::-webkit-scrollbar{display:none}
+.ce-line.ce-small #exprWrap{font-size:clamp(18px,5.7vw,28px);max-height:6.9em;overflow:auto}
+.ce-frac{line-height:1.02;font-size:.81em}
+.ce-exp{font-size:.68em}
+#ceMenu,#ceGrid{inset:15px 3px 3px}
+.display:has(#ceMenu:not([hidden])),.display:has(#ceGrid:not([hidden])){min-height:122px}
+</style></head>
 <body>
 <div class="calc" id="calc">
-  <div class="model-top"><b>BERNIO</b><span>82 CE X · TEST</span></div>
   <!-- DISPLEJ -->
   <div class="display"><div id="ceGrid" hidden></div><div id="ceMenu" hidden></div>
     <div id="exprWrap"><div id="expr"></div></div>
@@ -530,6 +543,8 @@ function fitToViewport(){
 }
 window.addEventListener('resize', fitToViewport);
 window.addEventListener('orientationchange', fitToViewport);
+// Refit when a tall fraction or nested root changes the display height.
+if(typeof ResizeObserver==='function'){const ceFitObserver=new ResizeObserver(()=>fitToViewport());ceFitObserver.observe(calcBox);}
 
 /* ===== stav ===== */
 const exprEl=qs('#expr'), resEl=qs('#res');
