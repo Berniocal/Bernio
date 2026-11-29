@@ -498,7 +498,7 @@ box.innerHTML = `
 
 
 const qs=s=>document.querySelector(s);
-function onPD(el, fn){ if(!el) return; el.addEventListener('pointerdown', ()=>{if(el.dataset.act!=='ac')__acTapCount=0;fn();}, {passive:true}); }
+function onPD(el, fn){ if(!el) return; el.addEventListener('pointerdown', ()=>{if(state.examLocked||Exam.state.joining||QR.running)return;if(el.dataset.act!=='ac')__acTapCount=0;fn();}, {passive:true}); }
 function onPDAll(sel,fn){ document.querySelectorAll(sel).forEach(el=>onPD(el,()=>fn(el))); }
 /* === autopřizpůsobení výšce v ne-fullscreenu === */
 const calcBox = document.getElementById('calc');
@@ -717,6 +717,7 @@ if (state.modeStage === 142) {
 
  
 function handleMenuChoice(digit){
+  if(state.examLocked||Exam.state.joining||QR.running)return true;
   if([11,115,116,160].includes(state.modeStage)&&['1','2','3'].includes(digit))clearReplay();
   // === NOVÉ MODE stránky ===
   if (state.modeStage === 11){
@@ -966,7 +967,7 @@ if (state.modeStage === 142){
 
 // Hoist-safe definice (použitá v menu)
 function openTeacher(){
-  try{ window.open(TEACHER_URL, '_blank', 'noopener'); }catch(_){}
+  if(state.examActive||state.examLocked||Exam.state.joining)return;try{ window.open(TEACHER_URL, '_blank', 'noopener'); }catch(_){}
 }
 </script>
   <script>
@@ -975,7 +976,7 @@ function openTeacher(){
 async function notifyEvent(type, extra = {}) {
   try {
     await fetch(API('api/event'), {
-      method: 'POST',
+      method: 'POST', keepalive:true,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         code: state.examCode || '',
@@ -994,7 +995,7 @@ let __beatTimer = null;
 
 async function sendBeat(reason = null){
   try{
-    if (!state.examCode || !Exam.state.pid) return;
+    if (!Exam.state.active || !state.examCode || !Exam.state.pid) return;
     const payload = {
       code: state.examCode,
       pid: Exam.state.pid,
@@ -1022,78 +1023,26 @@ function stopBeat(){
 }
 
 
-// iOS/SAFARI: skryté (1×1) video pro udržení displeje/medií „v chodu“
-let __hiddenVideo = null;
-function startKeepAwake() {
-  if (__hiddenVideo) return;
-  const v = document.createElement('video');
-  v.muted = true;
-  v.loop = true;
-  v.playsInline = true;
-  v.style.cssText = "position:absolute;width:1px;height:1px;opacity:0;pointer-events:none";
-  v.src = "data:video/mp4;base64,AAAA";
-  document.body.appendChild(v);
-  const tryPlay = () => { v.play().catch(()=>{}); document.removeEventListener('pointerdown', tryPlay); };
-  document.addEventListener('pointerdown', tryPlay, { passive: true });
-  __hiddenVideo = v;
+// Screen Wake Lock only; unsupported platforms retain normal OS behavior.
+let __wakeLock=null, __wakePending=false;
+async function startKeepAwake(){
+ if(__wakeLock||__wakePending||!state.examActive||!navigator.wakeLock?.request)return;
+ __wakePending=true;
+ try{const lock=await navigator.wakeLock.request('screen');
+  if(!state.examActive){await lock.release();return;}
+  __wakeLock=lock;lock.addEventListener('release',()=>{if(__wakeLock===lock)__wakeLock=null;});
+ }catch(_){}finally{__wakePending=false;}
 }
-function stopKeepAwake() {
-  if (!__hiddenVideo) return;
-  try { __hiddenVideo.pause(); } catch {}
-  try { __hiddenVideo.remove(); } catch {}
-  __hiddenVideo = null;
+async function stopKeepAwake(){
+ const lock=__wakeLock;__wakeLock=null;
+ if(lock)try{await lock.release();}catch(_){}
 }
-
-// ===== Keep screen awake (preferred: Wake Lock API; fallback: hidden 1px video) =====
-let __wakeLock = null;
-
-async function startKeepAwake() {
-  // Prefer Screen Wake Lock (Chromium/Android usually supports this)
-  try{
-    if ('wakeLock' in navigator && navigator.wakeLock && navigator.wakeLock.request) {
-      // If already held, do nothing
-      if (__wakeLock) return;
-
-      __wakeLock = await navigator.wakeLock.request('screen');
-      // When the lock is released (system / tab), clear reference
-      __wakeLock.addEventListener('release', () => { __wakeLock = null; });
-
-      // If tab becomes visible again, try to re-acquire
-      document.addEventListener('visibilitychange', async () => {
-        if (!state?.examActive) return;
-        if (document.visibilityState === 'visible' && !__wakeLock) {
-          try { __wakeLock = await navigator.wakeLock.request('screen'); } catch {}
-        }
-      }, { once: true });
-
-      return;
-    }
-  }catch(_){
-    __wakeLock = null;
-  }
-
-  // Fallback for browsers without Wake Lock
-  startKeepAwake();
-}
-
-async function stopKeepAwake() {
-  try{
-    if (__wakeLock) {
-      const wl = __wakeLock;
-      __wakeLock = null;
-      await wl.release();
-    }
-  }catch(_){}
-  stopKeepAwake();
-}
-
-
 // Minimalistický Exam (bez senzorů, bez zvuků, jen UI + eventy)
 const Exam = (() => {
-  const S = { active:false, pid:null, startAt:0, timerId:0, token:null };
+  const S = { active:false, joining:false, pid:null, startAt:0, timerId:0, token:null };
 
   function setUIOn(code){
-    clearReplay();
+    state.examLocked=false;
     state.examActive = true;
     state.examCode   = code;
     updateExamUI();
@@ -1160,7 +1109,7 @@ const Exam = (() => {
     if (!S.active) return;
     stopBeat();
     markTokenLocked(reason||'left');
-    notifyEvent('hidden', { reason: reason||'left' });
+    notifyEvent(reason==='offline'?'offline':'hidden', { reason: reason||'left', locked:true });
     // vypnout test UI
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('offline', onOffline);
@@ -1171,6 +1120,7 @@ const Exam = (() => {
     document.removeEventListener('fullscreenchange', onViewportEvent);
     S.active = false;
     setUIOff();
+    state.examLocked=true;
     showLock('Opustil jsi aplikaci během testu. Testový mód se vypnul a tento QR kód už na tomto zařízení nejde použít.');
   }
 
@@ -1223,13 +1173,17 @@ const Exam = (() => {
   }
 
   async function start(payload){
-    if (S.active) return;
+    if(S.active||S.joining||state.examLocked)return;
+    S.joining=true;try{await join(payload);}finally{S.joining=false;}
+  }
+  async function join(payload){
     if (!navigator.onLine){ alert('Pro start musíš být online.'); return; }
 
     // payload může být jen string kódu (zpětná kompatibilita)
     const P = (payload && typeof payload === 'object') ? payload : { code: payload };
-    const normCode = String(P.code||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3);
-    if (normCode.length !== 3){ alert('Neplatný kód testu.'); return; }
+    if(String(P.type||'START').toUpperCase()!=='START'){alert('Neplatný START QR kód.');return;}
+    const normCode = String(P.code||'').trim().toUpperCase();
+    if (!/^[A-Z0-9]{3}$/.test(normCode)){ alert('Neplatný kód testu.'); return; }
 
 // Časové okno (porovnávej vždy v ms; payload může být v sekundách i ms)
 const now = Date.now();
@@ -1304,8 +1258,7 @@ body: JSON.stringify({
   if (!resp.ok) throw new Error((data && data.error) || `${resp.status} ${resp.statusText}`);
   if (!data || !data.pid) throw new Error('Bad response from /api/join');
   S.pid = data.pid;
-  // spustit heartbeat (1×/s)
-  startBeat();
+
 
 }catch(e){
   alert('Nelze se připojit k testu.\n' + String(e.message||e));
@@ -1322,7 +1275,9 @@ body: JSON.stringify({
 
     S.active = true;
     S.startAt = Date.now();
+    resetForExam();
     setUIOn(normCode);
+    startBeat();
 
     // Při opuštění aplikace -> porušení pravidel
     document.addEventListener('visibilitychange', onVisibility);
@@ -1337,12 +1292,14 @@ body: JSON.stringify({
     if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportEvent);
     document.addEventListener('fullscreenchange', onViewportEvent);
 
+    if(document.hidden||!navigator.onLine){violate(document.hidden?'hidden':'offline');return;}
     state.resultShown = true;
     state.resultStr = 'Testový mód aktivní.';
     render();
   }
   function finish(){
     if (!S.active) return;
+    stopBeat();window.removeEventListener('resize', onViewportEvent);window.visualViewport?.removeEventListener('resize', onViewportEvent);document.removeEventListener('fullscreenchange', onViewportEvent);
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('offline', onOffline);
     window.removeEventListener('online', onOnline);
@@ -1352,11 +1309,11 @@ body: JSON.stringify({
     S.startAt = 0;
     S.token = null;
     setUIOff();
-    state.resultShown = true;
+    resetForExam();state.resultShown = true;
     state.resultStr = 'Zkouška ukončena.';
     render();
   }
-  return { start, finish, get state(){ return S; } };
+  return { start, get state(){ return S; } };
 })();
 </script>
 
@@ -1367,7 +1324,7 @@ let state={
   fix:null, sci:null,
   dmsDisplay:false, frac:false, fracMixed:true, fracPrefMixed:true, memory:0, memOn:false,
   lastRes:null, resultShown:false, resultStr:'', editAfterResult:false,
-  modeStage:0, repeat:null, examActive:false, examCode:'',
+  modeStage:0, repeat:null, examActive:false, examCode:'',examLocked:false,
   percentSuffix:'',
   lastPercentCtx:null,
   /* === NOVÉ: oddělovač === */
@@ -1931,10 +1888,11 @@ function moveCursor(step){
 }
 
 // === Tajný vstup do testového módu: 5× AC ===
+function resetForExam(){clearAllMemory();clearReplay();state.calcMode='COMP';state.drg='DEG';state.fix=null;state.sci=null;state.norm=2;state.frac=false;state.eng=false;state.dmsDisplay=false;saveCalcMode();saveFixSci();saveNorm();ac(true);}
 let __acTapCount = 0;
 let __acTapLast  = 0;
 function __trackACTap(){
-  if (Exam && Exam.state && Exam.state.active) return;
+  if (state.examLocked||Exam.state.active||Exam.state.joining) return false;
   const now = Date.now();
   if (now - __acTapLast > 1500) __acTapCount = 0;
   __acTapLast = now;
@@ -1942,7 +1900,9 @@ function __trackACTap(){
   if (__acTapCount >= 5){
     __acTapCount = 0;
     try{ startExamScan(); }catch(_){ }
+    return true;
   }
+  return false;
 }
 
 function ac(hard=false,physical=false){
@@ -3652,6 +3612,7 @@ updateExamUI();
 addEventListener('keydown',e=>{
   const k=e.key;
   if(k!=='Escape')__acTapCount=0;
+  if(state.examLocked||Exam.state.joining||QR.running){if(!e.target||! /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))e.preventDefault();return;}
   if(e.target&&(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||e.target.isContentEditable))return;
   if(k==='Insert'){e.preventDefault();state.overwrite=!state.overwrite;render();return;}
   if(k==='Delete'){e.preventDefault();back();return;}
@@ -3925,6 +3886,7 @@ document.addEventListener('visibilitychange', () => {
 
   function isOpen(){ return qrBackdrop && qrBackdrop.style.display !== 'none'; }
   function openQR(){
+    if(state.examActive||state.examLocked||Exam.state.joining||QR.running)return;
     if (!qrBackdrop) return;
     qrBackdrop.style.display = 'grid';
     if(qrUrl) qrUrl.textContent = location.href;
@@ -3946,7 +3908,7 @@ document.addEventListener('visibilitychange', () => {
 
 <script>
 const QR = (() => {
-  let overlay, video, note, btnX, running = false, stopCb = null;
+  let overlay, video, note, btnX, running = false, stopCb = null, scanGeneration=0;
   let pickBtn, fileInput, currentStream = null, raf = 0;
   let stopReader = null;
 
@@ -4097,6 +4059,8 @@ function waitVideoReady(v, timeoutMs=2500){
 }
 
 async function restartLiveScan(noteText) {
+  if(!running)return;
+  const generation=++scanGeneration;
   if (note && noteText) note.textContent = noteText;
 
   // Ukonči případného čteče a kameru
@@ -4113,6 +4077,7 @@ async function restartLiveScan(noteText) {
     if (note) note.textContent = 'Kameru nelze otevřít. Zkontrolujte oprávnění.';
     return;
   }
+  if(!running||generation!==scanGeneration){stream.getTracks().forEach(t=>t.stop());return;}
   currentStream = stream;
   video.srcObject = stream;
   try { await video.play(); } catch {}
@@ -4124,10 +4089,10 @@ async function restartLiveScan(noteText) {
 
 
   function deliver(text){
-    const inner = parseExamPayload(text) || {};
-    stop();
-   if ((inner.type || 'START').toUpperCase() === 'START') Exam.start(inner);
-  else Exam.finish();
+    if(!running)return;
+    const inner = parseExamPayload(text);
+    if(!inner||String(inner.type||'START').toUpperCase()!=='START'||!inner.code){note.textContent='Neplatný START QR kód. Naskenuj kód z Bernio Teacher.';return;}
+    stop();Exam.start(inner);
   }
 function rotateCanvas(srcCanvas, deg){
   const rad = (deg % 360) * Math.PI / 180;
@@ -4147,6 +4112,8 @@ function rotateCanvas(srcCanvas, deg){
 }
 
 async function onPickFile(){
+  if(!running)return;
+  const generation=scanGeneration;
   const f = fileInput.files && fileInput.files[0];
   fileInput.value = ''; // reset pro další výběr
 
@@ -4177,6 +4144,7 @@ async function onPickFile(){
     }
   } catch(_) {}
 
+  if(!running||generation!==scanGeneration)return;
   if (text) {
     // Úspěch → deliver sám zavře overlay (volá stop())
     deliver(text);
@@ -4189,7 +4157,8 @@ async function onPickFile(){
 
 
 async function start(kind){ // 'START' | 'END'
-  if (running) return;
+  if (running||Exam.state.active||Exam.state.joining) return;
+  const generation=++scanGeneration;
   buildUI();
   overlay.style.display = 'grid';
   note.textContent = (kind === 'START') ? 'Namiřte na START QR…' : 'Namiřte na END QR…';
@@ -4203,11 +4172,11 @@ async function start(kind){ // 'START' | 'END'
       audio: false
     });
   } catch {
-    note.textContent = 'Kameru nelze otevřít. Zkontrolujte oprávnění pro kameru.';
-    running = false;
+    note.textContent = 'Kameru nelze otevřít. Povol kameru nebo nahraj fotku START QR.';
     return;
   }
 
+  if(!running||generation!==scanGeneration){stream.getTracks().forEach(t=>t.stop());return;}
   currentStream = stream;
   video.srcObject = stream;
   await video.play().catch(()=>{});
@@ -4221,8 +4190,8 @@ async function start(kind){ // 'START' | 'END'
 
   // 2) ZXing fallback (nebo primární, když BD není)
 async function startZXing(){
-  await ensureFallback();
   try {
+    await ensureFallback();if(!running||!currentStream)return;
     // Na některých Android telefonech (např. Samsung) může MultiFormatReader zlobit,
     // proto používáme přímo QR reader a čteme z existujícího <video>.
     const reader = new ZXing.BrowserQRCodeReader(undefined, {
@@ -4259,7 +4228,7 @@ async function startZXing(){
 }
  
 function stop(){
-  running = false;
+  scanGeneration++;running = false;
   suspended = false;
   _resume = null;
   cancelAnimationFrame(raf);
@@ -4269,11 +4238,11 @@ function stop(){
   if (overlay) overlay.style.display = 'none';
 }
 
-  return { start, stop };
+  return { start, stop, get running(){return running;} };
 })();
 
-function startExamScan(){ QR.start('START'); }
-function endExamScan(){   QR.start('END'); }
+function startExamScan(){if(!state.examLocked&&!Exam.state.active&&!Exam.state.joining&&navigator.onLine)QR.start('START');else if(!navigator.onLine)alert('Pro zahájení testu je nutné připojení k internetu.');}
+function endExamScan(){alert('Ukončení zkoušky řeší učitel; END QR není podporován.');}
 </script>
 </body>
 </html>
