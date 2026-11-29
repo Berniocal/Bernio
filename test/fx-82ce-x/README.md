@@ -139,3 +139,9 @@ Zdroj: český návod https://dwn.alza.cz/manual/137218, str. 5–10 (formáty, 
 4. Zopakovat s novým QR při ztrátě sítě nebo změně rozměrů okna. Ověřit, že kamera po skenu neběží a produkční Bernio funguje nezměněné.
 
 Před nasazením pro ostré zkoušky je nutné provést tento end-to-end test. Další nedokončené úkoly z etapy 10 zůstávají v platnosti.
+
+## Oprava matematických šablon – mocniny a ×10ˣ
+
+- Obecná mocnina bez základu vloží dvě editovatelná pole (základ a exponent); kurzor začíná v základu a šipka nahoru/vpravo přejde do exponentu. Za již zadaným základem vloží pouze horní pole. Po výsledku zachovává Ans. Prázdný základ po stisku x² nebo x³ dostane samostatné pole s pevným exponentem.
+- SHIFT + log a SHIFT + ln zobrazují 10 a e s editovatelným horním indexem v matematickém režimu. ×10ˣ zobrazuje vědecký zápis s horním indexem místo interního E; exponent je zatím omezen na celé číslo. ALPHA + ×10ˣ vkládá symbol e, nikoli jeho desetinné rozepsání. Lineární režim zachovává vlastní zápis.
+- 146/146 regresních kontrol prošlo v JS prostředí (včetně vykreslovacího HTML, kurzoru, výpočtů a prázdných polí). Fyzické dotykové ovládání zatím nebylo potvrzeno. Commity 643fbc1, 0ba5d42, 488a630.
