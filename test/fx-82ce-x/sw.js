@@ -1,6 +1,6 @@
 /* Bernio 82 CE X – intentionally isolated from production Bernio SW. */
 const PREFIX='bernio82-test-';
-const CACHE=PREFIX+'v1';
+const CACHE=PREFIX+'v2';
 const BASE=new URL(self.registration.scope);
 const files=['index.html','manifest.webmanifest','icon.svg','icon-maskable.svg'];
 const canonical=new URL('index.html',BASE).href;
