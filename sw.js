@@ -1,7 +1,7 @@
 // === Bernio SW – 1 listener, scope-safe cesty ===
 const CACHE_PREFIX  = 'calc-';
-const CACHE_STATIC  = 'calc-static-v88';
-const CACHE_RUNTIME = 'calc-runtime-v88';
+const CACHE_STATIC  = 'calc-static-v89';
+const CACHE_RUNTIME = 'calc-runtime-v89';
 
 // Odvoď base-path ze scope (např. "/Bernio/")
 const BASE = new URL(self.registration.scope).pathname.replace(/\/+$/, '/') ;
