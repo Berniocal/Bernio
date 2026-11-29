@@ -1385,7 +1385,7 @@ body: JSON.stringify({
 
 <script>
 let state={
-  raw:'', cursor:0, ans:0, drg:'DEG', shift:false, alpha:false, hyp:false, eng:false, norm:2,
+  raw:'', cursor:0, ans:0, drg:'DEG', shift:false, alpha:false, hyp:false, eng:false, norm:1,
   fix:null, sci:null,
   dmsDisplay:false, frac:false, fracMixed:false, fracPrefMixed:false, memory:0, memOn:false,
   lastRes:null, resultShown:false, resultStr:'', editAfterResult:false,
@@ -1395,7 +1395,7 @@ let state={
   /* === NOVÉ: oddělovač === */
   decSep: ',',
   /* === NOVÉ: paměťové proměnné + čekání na STO/RCL === */
-  memVars:{A:null,B:null,C:null,D:null,E:null,F:null,X:null,Y:null,M:null},
+  memVars:{A:0,B:0,C:0,D:0,E:0,F:0,X:0,Y:0,M:0},
   waitingSTO:false,
   waitingRCL:false
 ,
@@ -1433,7 +1433,7 @@ function saveVars(){
 function loadVars(){
   try{
     const v = JSON.parse(localStorage.getItem(VARS_KEY)||'{}');
-    Object.assign(state.memVars, {A:null,B:null,C:null,D:null,E:null,F:null,X:null,Y:null,M:null}, v||{});
+    Object.assign(state.memVars, {A:0,B:0,C:0,D:0,E:0,F:0,X:0,Y:0,M:0}, v||{});
   }catch(_){}
 }
 
@@ -4055,7 +4055,7 @@ function updateResultView(){
 
     // 3) Globální limit: max 10 číslic (nepočítá se znamení, čárky, "×10^a")
     const limited = limitDigits10(body, state.lastRes.v);
-    state.resultStr = limited + (state.percentSuffix || '');
+    state.resultStr = (state.ceGroup&&!limited.includes('<')?limited.replace(/\B(?=(\d{3})+(?!\d))/g,(m,offset)=>{const sep=limited.indexOf(state.decSep);return sep<0||offset<sep?' ':'';}):limited) + (state.percentSuffix || '');
   }
   else if (state.lastRes.type === 'pair'){
     state.resultStr = `(${formatNumWithOptions(state.lastRes.a)}, ${formatNumWithOptions(state.lastRes.b)})`;
@@ -4626,12 +4626,26 @@ function endExamScan(){ /* disabled in emulator test */ }
   function choose(i){const item=entries[i];if(item){close();item[1]();}}
   function move(d){selected=(selected+d+entries.length)%entries.length;const buttons=panel.querySelectorAll('button');buttons.forEach((b,i)=>b.classList.toggle('sel',i===selected));buttons[selected]?.scrollIntoView({block:'nearest'});}
   function mode(name){state.calcMode=name;state.modeStage=0;state.shift=false;state.alpha=false;statClear();ac();saveCalcMode();}
+  const settingsKey='bernio82.test.setup.v1';
+  const defaults={io:0,drg:'DEG',freq:false,tableTwo:true,group:false,small:false,qr:11};
+  let setupValues={...defaults};
+  try{Object.assign(setupValues,JSON.parse(localStorage.getItem(settingsKey)||'{}'));}catch(_){}
+  function applySetup(){state.drg=setupValues.drg;state.ceDecimal=setupValues.io===1||setupValues.io===3;state.ceLine=setupValues.io>=2;state.ceFrequency=!!setupValues.freq;state.ceTableTwo=!!setupValues.tableTwo;state.ceGroup=!!setupValues.group;state.ceSmall=!!setupValues.small;state.ceQr=setupValues.qr;calcEl.classList.toggle('ce-small',state.ceLine&&state.ceSmall);}
+  function setSetup(k,v){setupValues[k]=v;try{localStorage.setItem(settingsKey,JSON.stringify(setupValues));}catch(_){}applySetup();render();}
+  function resetSettings(){setupValues={...defaults};try{localStorage.setItem(settingsKey,JSON.stringify(setupValues));}catch(_){}applySetup();state.norm=1;state.fix=state.sci=null;state.fracPrefMixed=false;state.decSep=',';saveNorm();saveFixSci();saveFracPref();saveDecSep();ac();}
+  function resetMemory(){Object.keys(state.memVars).forEach(k=>state.memVars[k]=0);state.memory=0;state.memOn=false;state.ans=0;state.ceAnsTerms=null;saveVars();ac(true);}
+  applySetup();render();
   function setup(){show('SETUP',[
-    ['Vstup/Výstup',()=>show('Vstup/Výstup',[['Mat vst/Mat výs',()=>{state.ceDecimal=false;}],['Mat vst/Des výs',()=>{state.ceDecimal=true;}],['Řádkové formáty – zatím nejsou hotové',()=>note('Ve vývoji')]])],
-    ['Úhlová jednotka',()=>show('Úhlová jednotka',['DEG','RAD','GRAD'].map((u,i)=>[['Stupeň','Radián','Grad'][i],()=>{state.drg=u;render();}]))],
+    ['Vstup/Výstup',()=>show('Vstup/Výstup',[['Mat vst/Mat výs',()=>setSetup('io',0)],['Mat vst/Des výs',()=>setSetup('io',1)],['Řád vst/Řád výs – ve vývoji',()=>note('Řádkový editor ještě není hotový')],['Řád vst/Des výs – ve vývoji',()=>note('Řádkový editor ještě není hotový')]])],
+    ['Úhlová jednotka',()=>show('Úhlová jednotka',['DEG','RAD','GRAD'].map((u,i)=>[['Stupeň','Radián','Grad'][i],()=>setSetup('drg',u)]))],
     ['Formát čísel',()=>{state.modeStage=13;render();}],
-    ['Výsledek zlomku',()=>show('Výsledek zlomku',[['Smíšený',()=>{state.fracPrefMixed=true;saveFracPref();}],['Nepravý',()=>{state.fracPrefMixed=false;saveFracPref();}]])],
-    ['Další nastavení – ve vývoji',()=>note('Ve vývoji')]
+    ['Výsledek zlomku',()=>show('Výsledek zlomku',[['ab/c',()=>{state.fracPrefMixed=true;saveFracPref();}],['d/c',()=>{state.fracPrefMixed=false;saveFracPref();}]])],
+    ['Statistika',()=>show('Četn – pro budoucí editor',[['Zapnut',()=>setSetup('freq',true)],['Vypnut',()=>setSetup('freq',false)]])],
+    ['Tabulka hodnot',()=>show('Tabulka hodnot – pro budoucí editor',[['f(x)',()=>setSetup('tableTwo',false)],['f(x), g(x)',()=>setSetup('tableTwo',true)]])],
+    ['Odděl číslic',()=>show('Odděl číslic',[['Zapnut',()=>setSetup('group',true)],['Vypnut',()=>setSetup('group',false)]])],
+    ['Víceřád písmo – ve vývoji',()=>note('Řádkový editor ještě není hotový')],
+    ['Language',()=>note('Česky – další jazyky zatím nejsou hotové')],
+    ['QR Code',()=>show('QR Code – pro budoucí QR',[['Verze 3',()=>setSetup('qr',3)],['Verze 11',()=>setSetup('qr',11)]])]
   ]);}
   function main(){show('MENU',[['Výpočet',()=>mode('COMP')],['Statistika – původní jádro',()=>show('Typ statistiky',[['1 proměnná (prozatím Bernio)',()=>mode('SD')],['2 proměnné (prozatím Bernio)',()=>{mode('REG');state.regType='Lin';saveCalcMode();}]])],['Tabulka hodnot – ve vývoji',()=>note('Tabulka hodnot ještě není implementována')]]);}
   function opt(){show('OPTN',[['Hyperbolické funkce',()=>show('Hyperbolické funkce',['sinh','cosh','tanh','asinh','acosh','atanh'].map(n=>[n,()=>insRaw(n+'(')]))],['Úhlová jednotka',()=>show('Jednotka vstupu',[['°',()=>insRaw('°')],['r',()=>insRaw('r')],['g',()=>insRaw('g')]])],['Další funkce – ve vývoji',()=>note('Ve vývoji')]]);}
@@ -4676,7 +4690,7 @@ function endExamScan(){ /* disabled in emulator test */ }
     if(id==='btnEq'&&state.ceFactor&&!sh){take(e);state.ceFactor=false;updateResultView();return;}
     if(id==='btnEq'&&sh){take(e);shift();if(!state.resultShown||state.editAfterResult)evaluate();if(state.lastRes){state.frac=false;updateResultView();}return;}
     if(id==='btnMpm'&&!al&&!state.waitingSTO&&!state.waitingRCL&&state.calcMode==='COMP'){take(e);shift();const v=state.resultShown?state.ans:quickEvalToNumber(state.raw);if(Number.isFinite(v)){state.memVars.M=(state.memVars.M||0)+(sh?-v:v);saveVars();state.memory=state.memVars.M;state.memOn=!!state.memory;render();}return;}
-    if(sh&&['7','8','9'].includes(t)){take(e);shift();if(t==='9'){show('RESET',[['Data nastavení',()=>{state.drg='DEG';state.fix=state.sci=null;state.norm=1;state.fracPrefMixed=false;saveNorm();saveFixSci();saveFracPref();ac();}],['Paměť',()=>{Object.keys(state.memVars).forEach(k=>state.memVars[k]=0);state.ans=0;saveVars();ac();}],['Vše – ve vývoji',()=>note('Úplný reset bude doplněn')]]);}else note(t==='7'?'Vědecké konstanty – ve vývoji':'Převody jednotek – ve vývoji');return;}
+    if(sh&&['7','8','9'].includes(t)){take(e);shift();if(t==='9'){show('RESET',[['Data nastavení',()=>show('Inicializovat?',[['Ano',resetSettings],['Ne',()=>{}]])],['Paměť',()=>show('Vymazat paměť?',[['Ano',resetMemory],['Ne',()=>{}]])],['Vše',()=>show('Resetovat vše?',[['Ano',()=>{resetSettings();resetMemory();state.calcMode='COMP';statClear();saveCalcMode();}],['Ne',()=>{}]])]]);}else note(t==='7'?'Vědecké konstanty – ve vývoji':'Převody jednotek – ve vývoji');return;}
     if(sh&&['×','÷','+','−'].includes(t)){take(e);shift();if(t==='×'||t==='÷'){if(state.resultShown){state.editAfterResult=true;state.raw='Ans';state.cursor=3;}insRaw(t==='×'?'P':'C');}else insert(t==='+'?'Pol(':'Rec(');return;}
     if(sh&&a==='ac'){take(e);shift();powered=false;document.querySelector('.display').style.visibility='hidden';return;}
     if(sh&&a==='del'){take(e);shift();ceOverwrite=!ceOverwrite;render();return;}
