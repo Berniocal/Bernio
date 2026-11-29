@@ -1,7 +1,7 @@
 // === Bernio SW – 1 listener, scope-safe cesty ===
 const CACHE_PREFIX  = 'calc-';
-const CACHE_STATIC  = 'calc-static-v86';
-const CACHE_RUNTIME = 'calc-runtime-v86';
+const CACHE_STATIC  = 'calc-static-v87';
+const CACHE_RUNTIME = 'calc-runtime-v87';
 
 // Odvoď base-path ze scope (např. "/Bernio/")
 const BASE = new URL(self.registration.scope).pathname.replace(/\/+$/, '/') ;
@@ -30,7 +30,6 @@ self.addEventListener('install', (e) => {
     // vynutíme fresh kopie
     await c.addAll(PRECACHE.map(u => new Request(u, { cache: 'reload' })));
   })());
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {
