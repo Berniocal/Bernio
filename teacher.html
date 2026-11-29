@@ -260,7 +260,7 @@ async function fetchJSON(url, init={}) {
 }
 
 function drawQR(text){
-  qrReady=false; $('project').disabled=true;
+  qrReady=false; $('project').disabled=true;qrCanvas.getContext('2d').clearRect(0,0,qrCanvas.width,qrCanvas.height);
   return new Promise((resolve,reject)=>{
     if(!window.QRCode){reject(new Error('Knihovna QR není dostupná'));return;}
     QRCode.toCanvas(qrCanvas, String(text), {
@@ -278,7 +278,7 @@ function formatAgo(sec){
 
 /* Dashboard: participant data stays in page memory, never sent by this UI. */
 let qrReady=false,activeQR=null,lastData=null,events=new Map(),selectedName=null,compact=true,flagsOnly=false,soundOn=false,clockEnd=0;
-let roomEpoch=0,pollBusy=false,pollAbort=null,lastSuccess=0,activeDay=null;
+let roomEpoch=0,pollBusy=false,pollAbort=null,lastSuccess=0,activeDay=null,lastRosterAt=0;
 const OFFLINE_SEC=2;
 function classifyParticipant(p,now){
  const age=Math.max(0,now-(p.lastSeen||now)),reason=String(p.lastReason||'').toLowerCase();
@@ -287,17 +287,17 @@ function classifyParticipant(p,now){
  const label=p.locked?'Zablokováno':p.visible===false||['hidden','pagehide'].includes(reason)?'Opuštění aplikace':p.online===false||reason==='offline'?'Odpojeno – hlášení klienta':explicit?'Hlášené porušení':missing?'Chybí spojení':'V pořádku';
  return {age,reason,explicit,missing,label};
 }
-function renderRoster(data){
+function renderRoster(data, fresh=true){
  if(!data||!Array.isArray(data.participants))return;
- lastData=data;activeDay=data.day||activeDay;
+ if(fresh){lastData=data;lastRosterAt=Math.floor(Date.now()/1000);activeDay=data.day||activeDay;}
  const box=$('roster');$('curCode').textContent=data.code||currentCode||'—';
- const now=Math.floor(Date.now()/1000),vset=loadViolations(data.day,data.code),rows=[];
+ const now=lastRosterAt,vset=loadViolations(data.day||activeDay,data.code||currentCode),rows=[];
  let newFlag=false;
  for(const p of data.participants){
   const name=String(p.name||'').trim(),c=classifyParticipant(p,now),detected=c.explicit||c.missing;
-  if(detected&&name&&!vset.has(name)){vset.add(name);newFlag=true;}
+  if(fresh&&detected&&name&&!vset.has(name)){vset.add(name);newFlag=true;}
   const flagged=!!name&&vset.has(name),kind=c.explicit?'bad':c.missing||flagged?'warn':'good';
-  if(name){
+  if(fresh&&name){
    const log=events.get(name)||[],signature=c.label+'|'+c.reason;
    if(!log.length||log[log.length-1].signature!==signature){
     log.push({at:Date.now(),label:c.label,reason:c.reason,signature});if(log.length>100)log.shift();events.set(name,log);
@@ -305,7 +305,7 @@ function renderRoster(data){
   }
   rows.push({name,c,flagged,kind,since:Math.max(0,now-(p.since||now))});
  }
- if(newFlag){saveViolations(data.day,data.code,vset);beep1s();}
+ if(newFlag){saveViolations(data.day||activeDay,data.code||currentCode,vset);beep1s();}
  rows.sort((a,b)=>Number(b.c.explicit)-Number(a.c.explicit)||Number(b.flagged)-Number(a.flagged)||Number(b.c.missing)-Number(a.c.missing)||a.name.localeCompare(b.name,'cs',{numeric:true}));
  const flagged=rows.filter(x=>x.flagged||x.c.explicit||x.c.missing).length,expected=Number($('expected').value)||0;
  $('countAll').textContent=rows.length+(expected?' / '+expected:'');$('countGood').textContent=rows.length-flagged;$('countFlag').textContent=flagged;$('countMissing').textContent=expected?Math.max(0,expected-rows.length):'—';
@@ -446,6 +446,7 @@ async function generate(){
   if (toMs <= fromMs) { showToast('Čas DO musí být po čase OD.','err'); return; }
   if ((toMs - fromMs) > MAX_WINDOW_MS) { showToast('Platnost QR může být maximálně 5 minut.','err'); return; }
 
+  if(toMs<=Date.now()){showToast('Platnost QR už skončila. Zvol nový čas.','err');return;}
   const dayFrom = toLocalDayStr(fromMs);
   const dayTo   = toLocalDayStr(toMs);
   if (dayFrom !== dayTo) { showToast('OD a DO musí být ve stejný den.','err'); return; }
@@ -532,9 +533,9 @@ function updateClocks(){
 }
 $('randomCode').onclick=()=>{const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',a=crypto.getRandomValues(new Uint32Array(3));codeEl.value=Array.from(a,x=>chars[x%chars.length]).join('');};
 $('nowWindow').onclick=()=>{const now=new Date();$('from').value=toInputDate(now);$('to').value=toInputDate(new Date(now.getTime()+300000));};
-$('expected').oninput=()=>{if(lastData)renderRoster(lastData);};
-$('viewMode').onclick=()=>{compact=!compact;if(lastData)renderRoster(lastData);};
-$('onlyFlags').onclick=()=>{flagsOnly=!flagsOnly;$('onlyFlags').setAttribute('aria-pressed',String(flagsOnly));if(lastData)renderRoster(lastData);};
+$('expected').oninput=()=>{if(lastData)renderRoster(lastData,false);};
+$('viewMode').onclick=()=>{compact=!compact;if(lastData)renderRoster(lastData,false);};
+$('onlyFlags').onclick=()=>{flagsOnly=!flagsOnly;$('onlyFlags').setAttribute('aria-pressed',String(flagsOnly));if(lastData)renderRoster(lastData,false);};
 $('sound').onclick=async()=>{soundOn=!soundOn;if(soundOn){try{__audioCtx=__audioCtx||new(window.AudioContext||window.webkitAudioContext)();await __audioCtx.resume();}catch(_){soundOn=false;showToast('Zvuk není dostupný.','err');}}$('sound').textContent=soundOn?'Vypnout zvuk':'Zapnout zvuk';$('sound').setAttribute('aria-pressed',String(soundOn));};
 $('clockStart').onclick=()=>{const mins=Number($('duration').value);if(!Number.isFinite(mins)||mins<1||mins>180){showToast('Zadej 1–180 minut.','err');return;}clockEnd=Date.now()+mins*60000;updateClocks();};
 $('clockStop').onclick=()=>{clockEnd=0;updateClocks();};
@@ -569,6 +570,8 @@ setInterval(updateClocks,1000);
   try{ last = localStorage.getItem(TEACHER_LAST_CODE_KEY) || null; }catch(_){ last = null; }
   if (!last && dayMap && typeof dayMap === 'object') last = dayMap._last || null;
 
+  const requested=normalizeCode(new URL(location.href).searchParams.get('code')||'');
+  if(requested.length===3&&requested!==last)last=requested;
   const p = (dayMap && typeof dayMap === 'object' && last && dayMap[last]) ? dayMap[last] : null;
   if (p && typeof p === 'object') {
     codeEl.value = p.code;
