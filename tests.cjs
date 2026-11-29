@@ -45,4 +45,18 @@ for(const [raw,w] of [['-2^4',-16],['(-2)^4',16],['2^-3',.125],['2^3^2',64],['2^
 }
 check('Rnd Fix 3',()=>{state.fix=3;assert.ok(Math.abs(f.quickEvalToNumber('Rnd(10/3)*3')-9.999)<1e-10);state.fix=null;});
 
+
+const replay=part('function clearReplay','/* init */');
+const replayState={raw:'',cursor:0,decSep:'.',drg:'DEG',ans:0,memVars:{},calcMode:'COMP',history:[],historyPos:null,historyDraft:null,multiQueue:[],resultShown:false,editAfterResult:false,lastRes:null,frac:false,dmsDisplay:false};
+const engine=new Function('state','SUPMARK','saveVars','render','updateResultView',[
+ part('function prettySegments','function scrollToCaret'),part('function normalizeInput','/* === NOVÉ: helper pro aplikaci'),part('function captureRepeat','/* ===== parser ===== */'),part('function dmsToDeg','// ===== MĚŘENÍ'),replay,part('function engineeringKey','onPD(qs(\'#btnENG\')'),
+ 'return {evaluate,clearReplay,replayBrowse,splitStatements,engineeringKey};'
+].join('\n'))(replayState,'\u2060',()=>{},()=>{},()=>{replayState.resultShown=true;replayState.resultStr=String(replayState.lastRes?.v);});
+function calc(raw){replayState.raw=raw;engine.evaluate();return replayState.lastRes?.v;}
+check('history from manual',()=>{assert.equal(calc('1+1'),2);assert.equal(calc('2+2'),4);assert.equal(calc('3+3'),6);engine.replayBrowse(-1);assert.equal(replayState.lastRes.v,4);engine.replayBrowse(-1);assert.equal(replayState.lastRes.v,2);engine.replayBrowse(1);assert.equal(replayState.lastRes.v,4);engine.replayBrowse(1);assert.equal(replayState.lastRes.v,6);assert.equal(replayState.ans,6);});
+check('history cleared',()=>{engine.clearReplay();assert.equal(replayState.history.length,0);});
+check('multi-statement from manual',()=>{assert.equal(calc('2+3:Ans×4'),5);assert.deepEqual(replayState.multiQueue,['Ans×4']);replayState.raw=replayState.multiQueue.shift();engine.evaluate(true);assert.equal(replayState.lastRes.v,20);assert.equal(replayState.multiQueue.length,0);});
+check('bad multi-statement',()=>{calc('2::3');assert.equal(replayState.resultStr,'Error');assert.deepEqual(replayState.multiQueue,[]);});
+check('engineering forward and reverse',()=>{calc('1234');engine.engineeringKey();assert.equal(replayState.engExponent,3);engine.engineeringKey();assert.equal(replayState.engExponent,0);calc('123');replayState.shift=true;engine.engineeringKey();assert.equal(replayState.engExponent,3);replayState.shift=true;engine.engineeringKey();assert.equal(replayState.engExponent,6);});
+
 console.log(count+' Bernio main editor, math and memory checks passed');
