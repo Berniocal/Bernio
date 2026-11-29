@@ -9,137 +9,117 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <style>
-:root{color-scheme:light dark;--bg:#f7f8fa;--surface:#fff;--ink:#17212e;--muted:#667085;--line:#e1e5eb;--accent:#2563eb;--accent-ink:#fff;--soft:#f0f3f7;--good:#16803c;--warn:#946000;--bad:#c02b36}
-@media(prefers-color-scheme:dark){:root{--bg:#101317;--surface:#181d24;--ink:#edf0f5;--muted:#a0a9b8;--line:#303640;--accent:#6095ff;--accent-ink:#0d192d;--soft:#232a34;--good:#76d49a;--warn:#efbd62;--bad:#ff929a}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-button,input,summary{font:inherit}
-button,input{min-height:40px}
-button{cursor:pointer;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-weight:550;white-space:nowrap}
-button:hover:not(:disabled){background:var(--soft)}
-button:disabled{opacity:.42;cursor:default}
+:root{color-scheme:light dark;--bg:#f4f6f9;--surface:#fff;--ink:#17212e;--muted:#667085;--line:#dce1e8;--accent:#2563eb;--accent-ink:#fff;--soft:#f0f3f7;--good:#197a42;--good-bg:#eef8f1;--warn:#946000;--warn-bg:#fff6e3;--bad:#bd2636;--bad-bg:#fff0f1}
+@media(prefers-color-scheme:dark){:root{--bg:#101317;--surface:#181d24;--ink:#edf0f5;--muted:#a0a9b8;--line:#353c46;--accent:#80a8ff;--accent-ink:#111b2b;--soft:#232a34;--good:#82d8a2;--good-bg:#193126;--warn:#efbd62;--warn-bg:#372b17;--bad:#ff9da7;--bad-bg:#3a2027}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input,summary{font:inherit}button,input{min-height:44px}
+button{cursor:pointer;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-weight:600;white-space:nowrap}
+button:hover:not(:disabled){background:var(--soft)}button:disabled{opacity:.42;cursor:default}
 button:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
-input{width:100%;min-width:0;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
-label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px;font-weight:550}
-a{color:var(--accent);text-decoration:none}
-a:hover{text-decoration:underline}
-h1,h2,p{margin:0}
-h1{font-size:23px;letter-spacing:-.7px;font-weight:700}
-h2{font-size:15px;font-weight:650}
-.wrap{max-width:1220px;margin:auto;padding:28px 24px 36px}
-header{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:24px}
-.header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.status{color:var(--muted);font-size:12px}
+input{width:100%;min-width:0;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 10px}
+label{display:block;color:var(--muted);font-size:12px;font-weight:600;margin-bottom:5px}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+h1,h2,p{margin:0}h1{font-size:23px;letter-spacing:-.7px;font-weight:750}h2{font-size:16px;font-weight:700}
+.wrap{max-width:1600px;margin:auto;padding:20px 24px 32px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.brand{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.status{color:var(--muted);font-size:12px}
 .status.good{color:var(--good)}.status.warn{color:var(--warn)}.status.bad{color:var(--bad);font-weight:600}
-.layout{display:grid;grid-template-columns:320px minmax(0,1fr);gap:24px;align-items:start}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:20px;min-width:0}
-.left{display:flex;flex-direction:column;gap:16px}
-.field-row{display:flex;gap:7px;align-items:center}
-#code{font-weight:650;letter-spacing:.1em;text-transform:uppercase}
-.time-fields{display:grid;gap:10px}
-.btn{color:var(--accent-ink);background:var(--accent);border-color:var(--accent);font-weight:650}
+.header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#localEnd{color:var(--bad);border-color:var(--bad)}#localEnd:hover:not(:disabled){background:var(--bad-bg)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;min-width:0;padding:16px}
+.layout{display:grid;grid-template-columns:310px minmax(0,1fr);gap:16px;align-items:start}
+.setupbar{grid-column:1/-1;display:grid;grid-template-columns:minmax(205px,1.3fr) minmax(180px,1fr) minmax(180px,1fr) auto 96px auto;align-items:end;gap:12px}
+.field-row{display:flex;gap:6px;align-items:center}#code{font-weight:700;letter-spacing:.13em;font-size:19px;text-transform:uppercase;max-width:85px}
+.btn{color:var(--accent-ink);background:var(--accent);border-color:var(--accent);font-weight:700}
 .btn:hover:not(:disabled){background:var(--accent);filter:brightness(.94)}
-.text-btn{background:transparent;border:0;color:var(--muted);padding:4px 0;min-height:32px;font-size:12px;text-align:left}
-.qr-area{text-align:center;border-top:1px solid var(--line);padding-top:16px}
-.qr-wrap{width:100%;max-width:240px;margin:0 auto 10px;background:white;border-radius:8px;border:1px solid #e4e6eb;padding:6px;overflow:hidden}
-#qrcanvas{width:100%;height:auto;display:block;background:white}
-#qrStatus{margin:8px 0 12px}
-#project{width:100%}
-details{border-top:1px solid var(--line);padding-top:12px}
-summary{cursor:pointer;color:var(--muted);font-weight:600;font-size:13px}
-.settings{display:grid;gap:13px;margin-top:14px}
-.tools{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
-.tools button{min-height:34px;font-size:12px}
-.clock{font-weight:700;font-variant-numeric:tabular-nums;font-size:20px}
-.used{color:var(--muted);font-size:12px;overflow-wrap:anywhere;margin-top:8px}
-.room-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.room-code{font-size:12px;color:var(--muted);margin-left:7px}
-.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:19px 0 17px;border-bottom:1px solid var(--line);margin-bottom:13px}
-.metric{min-width:0}
-.metric b{display:block;font-size:clamp(21px,2.5vw,29px);line-height:1.15;letter-spacing:-.7px;font-variant-numeric:tabular-nums}
-.metric small{display:block;color:var(--muted);font-size:11px;margin-top:5px}
+.btn-outline{border-color:var(--accent);color:var(--accent);background:var(--surface);font-weight:700}
+#randomCode{white-space:normal;line-height:1.15;flex:1}
+#nowWindow,#gen{height:44px}
+#duration{font-variant-numeric:tabular-nums}
+#setupPanel{display:grid;gap:18px}
+.qr-area{text-align:center}.qr-wrap{width:100%;max-width:280px;margin:0 auto 10px;background:#fff;border-radius:8px;padding:8px;border:1px solid #e4e6eb;overflow:visible}
+#qrcanvas{width:100%;height:auto;max-width:100%;aspect-ratio:1/1;display:block;background:white;object-fit:contain;image-rendering:pixelated}
+#qrStatus{margin:6px 0 12px}#project{width:100%}
+#qrBlock{display:none}.layout.active #qrBlock{display:block}
+#studentPanel{min-width:0}.student-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+#addStudent{font-size:14px;min-height:40px}
+#studentEditor{display:grid;gap:6px;max-height:440px;overflow:auto;padding:1px}
+.student-editor-row{display:grid;grid-template-columns:38px minmax(0,1fr) 32px;gap:6px;align-items:center}
+.student-editor-row b{display:grid;place-items:center;background:var(--soft);border-radius:7px;min-height:38px;font-size:16px;font-variant-numeric:tabular-nums}
+.student-editor-row button{min-height:38px;padding:2px;color:var(--muted);font-size:19px}.student-editor-row input{min-height:38px;font-size:14px;padding:6px 8px}
+.layout.active .student-editor-row{grid-template-columns:38px minmax(0,1fr)}.layout.active .student-editor-row>button,.layout.active #addStudent{display:none}
+#studentEmpty{color:var(--muted);font-size:13px;margin-top:8px}#studentEditor:not(:empty)+#studentEmpty{display:none}
+#aliasDetails{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;color:var(--muted);font-size:13px;font-weight:600}
+#aliasList{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 system-ui}
+#copyAliases{min-height:36px;font-size:13px}
+#clock{font-weight:750;font-size:28px;line-height:1.1;font-variant-numeric:tabular-nums}
+#expiry{font-size:12px;display:none}
+.room-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.room-code{font-size:15px;color:var(--accent);margin-left:5px}
+.room-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#shareLink{font-size:13px}#copyLink{min-height:40px}
+.timer{display:none;text-align:right}.layout.active .timer{display:block}.timer small{display:block;color:var(--muted);font-size:11px}
+.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:16px 0}
+.metric{min-width:0;background:var(--soft);border-radius:8px;padding:10px 12px}
+.metric b{display:block;font-size:25px;line-height:1.15;font-variant-numeric:tabular-nums;letter-spacing:-.6px}
+.metric small{display:block;color:var(--muted);font-size:11px;margin-top:4px}
 #countFlag{color:var(--bad)}#countGood{color:var(--good)}
-.roster-toolbar{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:13px}
-.roster-toolbar button{min-height:32px;font-size:12px;padding:5px 10px}
-#roster{min-height:80px;color:var(--muted)}
-.roster-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:7px;align-content:start}
+.roster-toolbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.roster-toolbar button{min-height:34px;font-size:12px;padding:5px 10px}
+#roster{min-height:70px;color:var(--muted)}
+.roster-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px;align-content:start}
 .roster-grid.list-mode{grid-template-columns:1fr}
-.student{white-space:normal;min-width:0;text-align:left;border-left:3px solid var(--good);padding:9px 10px;overflow-wrap:anywhere;font-weight:400}
-.student.absent{border-left-color:var(--line);opacity:.75}.student.warn{border-left-color:var(--warn)}.student.bad{border-left-color:var(--bad)}
-.student strong{display:block;color:var(--ink);font-size:13px;font-weight:650}
-.student small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
-.student small:last-child{display:none}
-.student.warn small,.student.bad small,.list-mode .student small{display:block}
-.details{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted);font-size:12px;line-height:1.7;margin-top:15px;border-top:1px solid var(--line);padding-top:12px}
-.details:empty{display:none}
-.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:0 6px 24px #0002;padding:11px 16px;border-radius:9px;display:none;max-width:calc(100vw - 24px);z-index:20}
-.toast.err{border-color:var(--bad)}
-#projector{position:fixed;inset:0;background:#fff;color:#111;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center}
-#projector[hidden]{display:none}
-#projectCanvas{width:auto;height:auto;max-width:min(86vw,68vh);max-height:68vh;image-rendering:pixelated}
-#projector h2{font-size:clamp(25px,5vw,45px)}
-#projectClose{position:absolute;top:14px;right:14px;background:#fff;color:#111;border-color:#ddd}
-#projectClock{font-size:clamp(24px,5vw,42px)}
-@media(max-width:850px){.wrap{padding:18px 14px}.layout{grid-template-columns:280px minmax(0,1fr);gap:12px}.panel{padding:14px}}
-@media(max-width:650px){header{margin-bottom:16px}.layout{grid-template-columns:1fr}.left{gap:12px}.time-fields{grid-template-columns:1fr 1fr}.time-fields input{font-size:12px;padding:8px 5px}.summary{gap:8px}.metric b{font-size:23px}.panel{padding:16px}.qr-wrap{max-width:200px}}
-@media(max-width:360px){.time-fields{grid-template-columns:1fr}.summary{grid-template-columns:repeat(2,1fr)}}
-.student-editor-row{display:grid;grid-template-columns:32px minmax(0,1fr) 35px;gap:6px;align-items:center}.student-editor-row b{text-align:center}.student-editor-row button{padding:4px}.layout.viewer{grid-template-columns:minmax(0,1fr)}.layout.viewer #setupPanel{display:none}
+.student{white-space:normal;min-width:0;text-align:left;border-left:4px solid var(--good);background:var(--good-bg);padding:11px 12px;overflow-wrap:anywhere;font-weight:400}
+.student.absent{border-left-color:var(--line);background:var(--soft)}.student.warn{border-left-color:var(--warn);background:var(--warn-bg)}.student.bad{border-left-color:var(--bad);background:var(--bad-bg)}
+.student strong{display:block;color:var(--ink);font-size:15px;font-weight:700}.student small{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+.student:not(.absent) small:last-child{display:none}.student.warn small,.student.bad small,.list-mode .student small{display:block!important}
+.details{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted);font-size:12px;line-height:1.7;margin-top:15px;border-top:1px solid var(--line);padding-top:12px}.details:empty{display:none}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:0 6px 24px #0002;padding:11px 16px;border-radius:9px;display:none;max-width:calc(100vw - 24px);z-index:20}.toast.err{border-color:var(--bad)}
+#projector{position:fixed;inset:0;background:#fff;color:#111;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;text-align:center;overflow:auto}
+#projectCanvas{width:min(82vw,60vh);height:auto;aspect-ratio:1/1;object-fit:contain;max-width:100%;image-rendering:pixelated;flex-shrink:0}
+#projector h2{font-size:clamp(23px,4vw,40px)}#projectClose{position:absolute;top:12px;right:12px;background:#fff;color:#111;border-color:#ddd}#projectClock{font-size:clamp(24px,5vw,42px);font-weight:700}
+.layout.viewer{grid-template-columns:1fr}.layout.viewer #setupPanel,.layout.viewer .setupbar{display:none}
+.layout.active .setupbar{display:none}
+.layout:not(.active) #rosterPanel .summary,.layout:not(.active) #rosterPanel .roster-toolbar{display:none}
+.layout:not(.active) #rosterPanel{min-height:135px}
+@media(max-width:1250px){.setupbar{grid-template-columns:minmax(180px,1fr) minmax(165px,1fr) minmax(165px,1fr) auto 86px auto;gap:8px;padding:12px}#randomCode,#nowWindow,#gen{font-size:12px;padding:6px 8px}.wrap{padding:16px}}
+@media(max-width:1020px){.setupbar{grid-template-columns:1.2fr 1fr 1fr;gap:10px}.layout{grid-template-columns:280px minmax(0,1fr)}}
+@media(max-width:680px){.wrap{padding:12px}.layout{grid-template-columns:1fr;gap:10px}.panel{padding:12px}.setupbar{grid-template-columns:1fr 1fr}.setupbar .code-field{grid-column:1/-1}.setupbar #nowWindow{grid-column:1/-1}.setupbar #gen{width:100%}.room-head{gap:8px}.metric{padding:8px}.metric b{font-size:21px}.metric small{font-size:10px}.qr-wrap{max-width:270px}#setupPanel{gap:14px}#studentEditor{max-height:320px}.roster-grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}}
+@media(max-width:360px){.setupbar{grid-template-columns:1fr}.summary{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
 <body>
 <div class="wrap">
 <header>
-  <h1>Bernio Teacher</h1>
-  <div class="header-actions">
-    <span id="connection" class="status" role="status">Zatím není vybraná místnost.</span>
-    <button id="sound" type="button" aria-pressed="false">Zapnout zvuk</button>
-    <button id="localEnd" type="button" disabled title="Uzavře místnost a odstraní záznamy z aktivní databáze.">Ukončit a smazat</button>
-  </div>
+  <div class="brand"><h1>Bernio Teacher</h1><span id="connection" class="status" role="status">Připojuji se…</span></div>
+  <div class="header-actions"><button id="sound" type="button" aria-pressed="true" title="Zvuk se aktivuje po prvním kliknutí.">Zvuk: zapnuto</button><button id="localEnd" type="button" hidden disabled>Ukončit a smazat</button></div>
 </header>
 <main class="layout">
-  <section class="panel left" id="setupPanel" aria-label="Testový QR kód">
-    <h2>Nový QR kód</h2>
-    <div><label for="code">Kód místnosti</label><div class="field-row"><input id="code" maxlength="3" placeholder="A7K" autocomplete="off"><button id="randomCode" type="button" title="Náhodný kód" aria-label="Náhodný kód">↻</button></div></div>
-    <div class="time-fields">
-      <div><label for="from">Platnost od</label><input id="from" type="datetime-local"></div>
-      <div><label for="to">Platnost do</label><input id="to" type="datetime-local"></div>
-    </div>
-    <button id="nowWindow" class="text-btn" type="button">Od teď na 5 min</button>
-    <div><div class="tools" style="justify-content:space-between"><h2>Žáci</h2><button id="addStudent" type="button">+ Přidat</button></div><div id="studentEditor" style="display:grid;gap:6px"></div></div>
-    <div><label for="duration">Délka písemky (min)</label><input id="duration" type="number" min="1" max="180" value="45"></div>
-    <button id="gen" class="btn" type="button" disabled>Generovat QR</button>
-    <details id="aliasDetails"><summary>Kódy žáků</summary><pre id="aliasList" style="white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 system-ui"></pre><button id="copyAliases" type="button">Kopírovat kódy</button></details>
-    <div class="qr-area">
-      <div class="qr-wrap"><canvas id="qrcanvas" width="420" height="420"></canvas></div>
-      <div id="qrStatus" class="status">QR zatím nevygenerován.</div>
-      <button id="project" type="button" disabled>Promítat QR</button>
-    </div>
-    <details>
-      <summary>Nastavení</summary>
-      <div class="settings">
-        <input id="expected" type="hidden" value="0">
-        <div class="tools"><button id="clockStart" type="button">Spustit</button><button id="clockStop" type="button">Zastavit</button><span id="clock" class="clock">—</span></div>
-        
-      </div>
-    </details>
-    <div id="used" hidden></div>
+  <section class="panel setupbar" aria-label="Nová písemka">
+    <div class="code-field"><label for="code">Kód místnosti</label><div class="field-row"><input id="code" maxlength="3" placeholder="A7K" autocomplete="off"><button id="randomCode" class="btn-outline" type="button">Náhodný kód</button></div></div>
+    <div><label for="from">Platnost od</label><input id="from" type="datetime-local"></div>
+    <div><label for="to">Platnost do</label><input id="to" type="datetime-local"></div>
+    <button id="nowWindow" class="btn-outline" type="button">Od teď na 5 min</button>
+    <div><label for="duration">Délka (min)</label><input id="duration" type="number" min="1" max="180" value="45"></div>
+    <button id="gen" class="btn" type="button" disabled>Generovat QR kód</button>
   </section>
-  <section class="panel" aria-label="Přehled žáků">
-    <div class="room-head"><h2>Žáci <span id="curCode" class="room-code">—</span></h2><div class="tools"><a id="shareLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none">Otevřít</a><button id="copyLink" type="button" style="display:none" title="Soukromý odkaz zpřístupní i zašifrovaná jména. Sdílej pouze s oprávněnou osobou.">Sdílet přehled</button></div></div><div id="expiry" class="status"></div>
-    <div class="summary">
-      <div class="metric"><b id="countAll">—</b><small>Přihlášeno</small></div>
-      <div class="metric"><b id="countGood">—</b><small>V pořádku</small></div>
-      <div class="metric"><b id="countFlag">—</b><small>Upozornění</small></div>
-      <div class="metric"><b id="countMissing">—</b><small>Nepřipojeno</small></div>
-    </div>
+  <section id="setupPanel" class="panel" aria-label="QR kód a žáci">
+    <div id="qrBlock" class="qr-area"><h2 style="margin-bottom:10px">QR kód</h2><div class="qr-wrap"><canvas id="qrcanvas" width="420" height="420"></canvas></div><div id="qrStatus" class="status"></div><button id="project" type="button" disabled>Promítat QR</button></div>
+    <div id="studentPanel"><div class="student-heading"><h2>Žáci</h2><button id="addStudent" type="button" class="btn-outline">+ Přidat žáka</button></div><div id="studentEditor"></div><p id="studentEmpty">Zatím žádní žáci.</p><details id="aliasDetails"><summary>Kopírovat čísla žáků</summary><pre id="aliasList"></pre><button id="copyAliases" type="button">Kopírovat</button></details></div>
+    <input id="expected" type="hidden" value="0"><div id="used" hidden></div><div hidden><button id="clockStart" type="button">Spustit</button><button id="clockStop" type="button">Zastavit</button></div>
+  </section>
+  <section id="rosterPanel" class="panel" aria-label="Přehled žáků">
+    <div class="room-head"><h2>Přehled žáků <span id="curCode" class="room-code"></span></h2><div class="room-actions"><div class="timer"><small>Zbývá</small><div id="clock">—</div></div><button id="copyLink" type="button" class="btn" style="display:none" title="Soukromý odkaz na sledování včetně zašifrovaných jmen.">Sdílet sledování</button><a id="shareLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none">Otevřít</a></div></div>
+    <div id="expiry" class="status"></div>
+    <div class="summary"><div class="metric"><b id="countAll">—</b><small>Přihlášeno</small></div><div class="metric"><b id="countGood">—</b><small>V pořádku</small></div><div class="metric"><b id="countFlag">—</b><small>Upozornění</small></div><div class="metric"><b id="countMissing">—</b><small>Nepřipojeno</small></div></div>
     <div class="roster-toolbar"><button id="viewMode" type="button">Seznam / mřížka</button><button id="onlyFlags" type="button" aria-pressed="false">Jen upozornění</button></div>
-    <div id="roster">—</div>
-    <div id="details" class="details" aria-live="polite"></div>
+    <div id="roster">Zatím žádná písemka.</div><div id="details" class="details" aria-live="polite"></div>
   </section>
 </main>
 </div>
-<div id="projector" hidden><button id="projectClose" type="button">Zavřít ×</button><h2 id="projectCode">Bernio</h2><canvas id="projectCanvas" width="420" height="420"></canvas><div id="projectInfo"></div><div id="projectCount"></div><div id="projectClock" class="clock"></div></div>
+<div id="projector" hidden><button id="projectClose" type="button">Zavřít ×</button><h2 id="projectCode">Bernio</h2><canvas id="projectCanvas" width="420" height="420"></canvas><div id="projectInfo"></div><div id="projectCount"></div><div id="projectClock"></div></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
 <script>
@@ -233,7 +213,7 @@ function drawQR(text){
   return new Promise((resolve,reject)=>{
     if(!window.QRCode){reject(new Error('Knihovna QR není dostupná'));return;}
     QRCode.toCanvas(qrCanvas, String(text), {
-      width: qrCanvas.width, margin: 2, errorCorrectionLevel: 'M',
+      width: qrCanvas.width, margin: 4, errorCorrectionLevel: 'M',
       color: { dark:'#000000', light:'#ffffff' }
     }, (err)=>{if(err){reject(err);return;}qrReady=true;$('project').disabled=false;resolve();});
   });
@@ -349,7 +329,7 @@ function beep1s(){
 
 function connection(text,kind=''){const el=$('connection');el.textContent=text;el.className='status '+kind;}
 function clearDashboard(){
- lastData=null;events.clear();selectedName=null;$('details').textContent='';$('roster').textContent='—';
+ lastData=null;events.clear();selectedName=null;$('details').textContent='';$('roster').textContent='Zatím žádná písemka.';
  for(const id of ['countAll','countGood','countFlag','countMissing'])$(id).textContent='—';
  $('projectCount').textContent='';
 }
@@ -399,7 +379,7 @@ async function generate(){
  const data=await fetchJSON(API('api/qr'),{method:'POST',body:JSON.stringify({type:'START',code,day,fromTs,toTs,expSec:toTs-fromTs,aliases,examMinutes:minutes,ownerToken,viewToken,joinToken,shareKey})});
  const inner=data?.inner;if(inner?.privacyVersion!==3||inner.code!==code||inner.joinToken!==joinToken||!Number.isFinite(data.expires))throw Error('Neplatná odpověď serveru.');
  roomSession={code,day,ownerToken,viewToken,shareKey,expires:data.expires,names,qr:inner};saveSession();
- draft={};activeQR=inner;clockEnd=data.expires*1000;startRoom(code,day);$('aliasDetails').open=true;syncControls();
+ draft={};activeQR=inner;clockEnd=data.expires*1000;startRoom(code,day);$('aliasDetails').open=false;syncControls();
  try{await drawQR(JSON.stringify({payload:JSON.stringify(inner)}));}catch(_){showToast('Místnost vytvořena, QR nelze vykreslit. Obnov stránku.','err');}
  updateClocks();showToast('Místnost vytvořena.');
 }
@@ -429,13 +409,15 @@ $('nowWindow').onclick=()=>{const now=new Date();$('from').value=toInputDate(now
 $('addStudent').onclick=addStudent;
 $('viewMode').onclick=()=>{compact=!compact;if(lastData)renderRoster(lastData,false);};
 $('onlyFlags').onclick=()=>{flagsOnly=!flagsOnly;$('onlyFlags').setAttribute('aria-pressed',String(flagsOnly));if(lastData)renderRoster(lastData,false);};
-function updateSound(){ $('sound').textContent=soundOn?'Vypnout zvuk':'Zapnout zvuk';$('sound').setAttribute('aria-pressed',String(soundOn)); }
+function updateSound(){ $('sound').textContent=soundAuto?'Zvuk: zapnuto':'Zvuk: vypnuto';$('sound').setAttribute('aria-pressed',String(soundAuto));$('sound').title=soundAuto&&!soundOn?'Zvuk bude aktivní po kliknutí.':''; }
 async function enableSound(){
- try{__audioCtx=__audioCtx||new(window.AudioContext||window.webkitAudioContext)();await __audioCtx.resume();soundOn=__audioCtx.state==='running';}
+ try{__audioCtx=__audioCtx||new(window.AudioContext||window.webkitAudioContext)();await __audioCtx.resume();soundOn=soundAuto&&__audioCtx.state==='running';}
  catch(_){soundOn=false;}
  updateSound();
 }
-$('sound').onclick=()=>{if(soundOn){soundAuto=false;soundOn=false;updateSound();}else{soundAuto=true;enableSound();}};
+$('sound').onclick=()=>{if(soundAuto){soundAuto=false;soundOn=false;updateSound();}else{soundAuto=true;enableSound();}};
+document.addEventListener('pointerdown',e=>{if(soundAuto&&!soundOn&&e.target!==$('sound'))enableSound();});
+document.addEventListener('keydown',e=>{if(soundAuto&&!soundOn&&e.target!==$('sound'))enableSound();});
 
 $('clockStart').onclick=()=>{if(roomSession)return;const mins=Number($('duration').value);if(!Number.isFinite(mins)||mins<1||mins>180){showToast('Zadej 1–180 minut.','err');return;}clockEnd=Date.now()+mins*60000;updateClocks();};
 $('clockStop').onclick=()=>{if(roomSession)return;clockEnd=0;updateClocks();};
@@ -443,8 +425,8 @@ $('project').onclick=()=>{if(!qrReady||!activeQR)return;$('projectCanvas').getCo
 $('projectClose').onclick=()=>{$('projector').hidden=true;};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('projector').hidden=true;});
 function syncControls(){
- const viewer=!!roomSession&&!roomSession.ownerToken;document.querySelector('main').classList.toggle('viewer',viewer);
- genBtn.disabled=!privacyVerified||!!roomSession;$('localEnd').disabled=!roomSession?.ownerToken;$('localEnd').hidden=viewer;
+ const viewer=!!roomSession&&!roomSession.ownerToken;const layout=document.querySelector('main');layout.classList.toggle('viewer',viewer);layout.classList.toggle('active',!!roomSession);
+ genBtn.disabled=!privacyVerified||!!roomSession;$('localEnd').disabled=!roomSession?.ownerToken;$('localEnd').hidden=!roomSession||viewer;
  for(const id of ['code','from','to','duration','randomCode','nowWindow','clockStart','clockStop'])$(id).disabled=!!roomSession;
  $('expected').value=Object.keys(roomSession?aliasMap:draft).length;renderEditor();
 }
@@ -471,7 +453,7 @@ function restore(){
 }
 (async function init(){
  const n=new Date();$('from').value=toInputDate(n);$('to').value=toInputDate(new Date(n.getTime()+300000));$('used').textContent='—';
- restore();syncControls();updateClocks();
+ restore();syncControls();updateClocks();updateSound();
  try{const h=await fetchJSON(API('api/health'));if(h?.privacyVersion!==3)throw Error('Nový Worker ještě není nasazen.');privacyVerified=true;syncControls();if(roomSession)pollRoom();else if(!invalidLink)connection('Připraveno.','good');}
  catch(e){connection(e.message,'bad');}
 })();
