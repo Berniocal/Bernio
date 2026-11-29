@@ -277,7 +277,7 @@ function formatAgo(sec){
 }
 
 /* Dashboard: participant data stays in page memory, never sent by this UI. */
-let qrReady=false,activeQR=null,lastData=null,events=new Map(),selectedName=null,compact=true,flagsOnly=false,soundOn=false,clockEnd=0;
+let qrReady=false,activeQR=null,lastData=null,events=new Map(),selectedName=null,compact=true,flagsOnly=false,soundOn=false,soundAuto=true,clockEnd=0;
 let roomEpoch=0,pollBusy=false,pollAbort=null,lastSuccess=0,activeDay=null,lastRosterAt=0;
 const OFFLINE_SEC=2;
 function classifyParticipant(p,now){
@@ -446,7 +446,6 @@ async function generate(){
   if (toMs <= fromMs) { showToast('Čas DO musí být po čase OD.','err'); return; }
   if ((toMs - fromMs) > MAX_WINDOW_MS) { showToast('Platnost QR může být maximálně 5 minut.','err'); return; }
 
-  if(toMs<=Date.now()){showToast('Platnost QR už skončila. Zvol nový čas.','err');return;}
   const dayFrom = toLocalDayStr(fromMs);
   const dayTo   = toLocalDayStr(toMs);
   if (dayFrom !== dayTo) { showToast('OD a DO musí být ve stejný den.','err'); return; }
@@ -469,6 +468,8 @@ async function generate(){
     refreshUsed();
     return;
   }
+
+  if(toMs<=Date.now()){showToast('Platnost QR už skončila. Zvol nový čas.','err');return;}
 
   // posíláme okno v sekundách
   const fromSec = Math.floor(fromMs / 1000);
@@ -493,8 +494,8 @@ async function generate(){
     return;
   }
 
-  const inner = data.inner;
-  if (!inner || !inner.code) { showToast('Špatná odpověď z /api/qr','err'); return; }
+  const inner = data?.inner;
+  if (!inner || inner.code!==code) { showToast('Špatná odpověď z /api/qr','err'); return; }
 
   // ulož pro přehled a reload (jen kódy+okno)
   map[dayFrom][code] = inner;
@@ -517,6 +518,7 @@ async function generate(){
 codeEl.addEventListener('input', ()=> codeEl.value = normalizeCode(codeEl.value));
 genBtn.addEventListener('click', async()=>{
  if(genBtn.disabled)return;genBtn.disabled=true;$('localEnd').disabled=true;
+ if(soundAuto&&!soundOn)enableSound();
  try{await generate();}catch(e){showToast('QR se nepodařilo zobrazit: '+String(e.message||e),'err');}finally{genBtn.disabled=false;$('localEnd').disabled=!currentCode;}
 });
 ['keyup','change'].forEach(ev=>{
@@ -536,7 +538,14 @@ $('nowWindow').onclick=()=>{const now=new Date();$('from').value=toInputDate(now
 $('expected').oninput=()=>{if(lastData)renderRoster(lastData,false);};
 $('viewMode').onclick=()=>{compact=!compact;if(lastData)renderRoster(lastData,false);};
 $('onlyFlags').onclick=()=>{flagsOnly=!flagsOnly;$('onlyFlags').setAttribute('aria-pressed',String(flagsOnly));if(lastData)renderRoster(lastData,false);};
-$('sound').onclick=async()=>{soundOn=!soundOn;if(soundOn){try{__audioCtx=__audioCtx||new(window.AudioContext||window.webkitAudioContext)();await __audioCtx.resume();}catch(_){soundOn=false;showToast('Zvuk není dostupný.','err');}}$('sound').textContent=soundOn?'Vypnout zvuk':'Zapnout zvuk';$('sound').setAttribute('aria-pressed',String(soundOn));};
+function updateSound(){ $('sound').textContent=soundOn?'Vypnout zvuk':'Zapnout zvuk';$('sound').setAttribute('aria-pressed',String(soundOn)); }
+async function enableSound(){
+ try{__audioCtx=__audioCtx||new(window.AudioContext||window.webkitAudioContext)();await __audioCtx.resume();soundOn=__audioCtx.state==='running';}
+ catch(_){soundOn=false;}
+ updateSound();
+}
+$('sound').onclick=()=>{if(soundOn){soundAuto=false;soundOn=false;updateSound();}else{soundAuto=true;enableSound();}};
+
 $('clockStart').onclick=()=>{const mins=Number($('duration').value);if(!Number.isFinite(mins)||mins<1||mins>180){showToast('Zadej 1–180 minut.','err');return;}clockEnd=Date.now()+mins*60000;updateClocks();};
 $('clockStop').onclick=()=>{clockEnd=0;updateClocks();};
 $('project').onclick=()=>{if(!qrReady||!activeQR)return;$('projectCanvas').getContext('2d').drawImage(qrCanvas,0,0);$('projectCode').textContent='Bernio · '+activeQR.code;updateClocks();$('projector').hidden=false;};
