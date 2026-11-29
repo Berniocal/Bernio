@@ -86,4 +86,17 @@ for(const [kind,fn,A,B] of [['Lin',x=>2+3*x,2,3],['Log',x=>2+3*Math.log(x),2,3],
 check('invalid logarithmic regression',()=>{data('Log',[0,1],[2,3]);assert.ok(Number.isNaN(st.statRegCoeffs().A));});
 check('singular regression',()=>{data('Quad',[1,1,1],[2,3,4]);assert.ok(Number.isNaN(st.statRegCoeffs().A));});
 
+
+const mixed=new Function('state','SUPMARK','saveVars','render','updateResultView','onPD','qs','wantsAlphaCapture','handleAlphaVar','replayBrowse',[
+ part('function prettySegments','function scrollToCaret'),part('function normalizeInput','/* === NOVÉ: helper pro aplikaci'),part('function splitLastSimpleAB','function handleAlphaVar'),part('function percentCalculation','function equalsKey'),part('function statWeight',"onPDAll('[data-fn]'"),part('function statValue','function captureRepeat'),part('function dmsToDeg','// ===== MĚŘENÍ'),
+ 'return {quickEvalToNumber,percentCalculation,bernioDeleteStep,bernioCursorStep,statValue,prettySegments};'
+].join('\n'))(ss,'\u2060',()=>{},()=>{},()=>{},()=>{},x=>x,()=>false,()=>{},()=>{});
+check('inline SD values',()=>{ss.calcMode='SD';ss.statX=[2,4,6];ss.statFreq=[1,2,1];near(mixed.quickEvalToNumber('§2102§/§2103§'),4);near(mixed.quickEvalToNumber('§2202§^2'),2);near(mixed.quickEvalToNumber('2§2201§'),8);});
+check('inline REG values and prediction',()=>{data('Lin',[1,2,3],[5,8,11]);near(mixed.quickEvalToNumber('§2223§^2'),1);near(mixed.quickEvalToNumber('§2221§+§2222§*4'),14);near(mixed.quickEvalToNumber('4§2232§+1'),15);near(mixed.quickEvalToNumber('14§2231§'),4);});
+check('inline Quad coefficient and predictions',()=>{data('Quad',[1,2,3,4],[6,11,18,27]);near(mixed.quickEvalToNumber('§2223§'),1);near(mixed.quickEvalToNumber('5§2233§'),38);});
+check('stat token cursor and delete',()=>{assert.equal(mixed.prettySegments('§2101§').length,1);assert.equal(mixed.bernioCursorStep('2+§2101§',2,1),8);assert.deepEqual(mixed.bernioDeleteStep('2+§2101§',8),{raw:'2+',cursor:2});});
+for(const [raw,w] of [['2°20′30″+0°39′30″',3],['12°34′56″*3.45',43+24/60+31.2/3600],['2°-1°',1],['sin 30°30′',Math.sin(30.5*Math.PI/180)],['sin (30°30′)',Math.sin(30.5*Math.PI/180)],['4.25ᴿ',4.25*180/Math.PI],['sin 1.5707963267948966ᴿ+1',2],['2+100ᴳ',92]])check('DMS/DRG '+raw,()=>{ss.drg='DEG';near(mixed.quickEvalToNumber(raw),w);});
+check('DRG local conversion in RAD',()=>{ss.drg='RAD';near(mixed.quickEvalToNumber('sin 30ᴰ+1'),1.5);near(mixed.quickEvalToNumber('1+180ᴰ'),1+Math.PI);ss.drg='DEG';});
+for(const [raw,w] of [['1500×12%',180],['660÷880%',75],['2500×15%',375],['3500×25%',875],['300+500%',160],['46−40%',15],['48−40%',20],['15%',.15],['-1500×12%',-180],['(168+98+734)×20%',200]])check('percent '+raw,()=>near(mixed.percentCalculation(raw).v,w));
+
 console.log(count+' Bernio main editor, math and memory checks passed');
