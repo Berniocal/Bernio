@@ -46,4 +46,22 @@ async function testExam(html){
  return passed;
 }
 
-if(typeof module!=='undefined'&&require.main===module){const fs=require('node:fs');const path=require('node:path');testExam(fs.readFileSync(path.join(__dirname,'index.html'),'utf8')).then(p=>{p.forEach(x=>console.log('PASS '+x));console.log(p.length+' mocked exam checks passed; no live Worker requests.');}).catch(e=>{console.error(e);process.exitCode=1;});}
+if(typeof module!=='undefined'&&require.main===module){const fs=require('node:fs');const path=require('node:path');Promise.all([testExam(fs.readFileSync(path.join(__dirname,'index.html'),'utf8')),testSafety(fs.readFileSync(path.join(__dirname,'index.html'),'utf8'))]).then(groups=>groups.flat()).then(p=>{p.forEach(x=>console.log('PASS '+x));console.log(p.length+' mocked exam checks passed; no live Worker requests.');}).catch(e=>{console.error(e);process.exitCode=1;});}
+
+async function testSafety(html){
+ const part=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i);if(i<0||j<0)throw Error(a);return html.slice(i,j);};
+ const results=[];const check=(n,v)=>{if(!v)throw Error(n);results.push(n);};
+ let acquired=0,released=0,releaseHandler,fail=false;
+ const lock={addEventListener:(k,f)=>{releaseHandler=f;},release:async()=>{released++;releaseHandler?.();}};
+ const state={examActive:true},navigator={wakeLock:{request:async()=>{acquired++;if(fail)throw Error('denied');return lock;}}};
+ const wake=new Function('state','navigator',part('let __wakeLock=null','// Minimalistický Exam')+'\nreturn {startKeepAwake,stopKeepAwake};')(state,navigator);
+ await wake.startKeepAwake();await wake.startKeepAwake();check('only one wake lock',acquired===1);
+ await wake.stopKeepAwake();await wake.stopKeepAwake();check('release idempotent',released===1);
+ fail=true;await wake.startKeepAwake();check('wake denial does not recurse',acquired===2);
+ delete navigator.wakeLock;await wake.startKeepAwake();check('unsupported Wake Lock no recursion',acquired===2);
+ let resolve; navigator.wakeLock={request:()=>new Promise(r=>resolve=r)};const pending=wake.startKeepAwake();state.examActive=false;resolve(lock);await pending;check('late lock released after exam',released===2);
+ const calc={memVars:Object.fromEntries('ABCDEFXYM'.split('').map(k=>[k,42])),statX:[1],statY:[2],statFreq:[3],history:[1],multiQueue:['1'],calcMode:'REG',drg:'RAD',fix:2,sci:3,ans:88};
+ const reset=new Function('state','saveVars','saveCalcMode','saveFixSci','saveNorm','saveFracPref','saveDecSep','ac',part('function clearAllMemory','function quickEvalToNumber')+'\n'+part('function clearReplay','function replaySnapshot')+'\n'+part('function resetForExam','let __acTapCount')+'\nreturn resetForExam;')(calc,()=>{},()=>{},()=>{},()=>{},()=>{},()=>{},hard=>{if(hard)calc.ans=0;});
+ reset();check('all nine memory registers erased',Object.values(calc.memVars).every(v=>v===0));check('stat data erased',!calc.statX.length&&!calc.statY.length&&!calc.statFreq.length);check('replay and multi-expression erased',!calc.history.length&&!calc.multiQueue.length);check('default calculation mode and Ans',calc.calcMode==='COMP'&&calc.drg==='DEG'&&calc.fix===null&&calc.sci===null&&calc.ans===0);
+ return results;
+}
