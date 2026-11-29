@@ -3237,7 +3237,7 @@ function ceInsertTemplate(kind,postfix=false){
 }
 function ceHasPowerBase(raw,p){
  const ch=raw[p-1]||'';
- return !!ch&&(/\d|[A-FXYMπℯ)!%°′″]/.test(ch)||ceConstIndex(ch)>=0||ceFracRanges(raw).some(f=>f.end+1===p));
+ return !!ch&&(raw.slice(0,p).endsWith('Ans')||/\d|[A-FXYMπℯ)!%°′″]/.test(ch)||ceConstIndex(ch)>=0||ceFracRanges(raw).some(f=>f.end+1===p));
 }
 function ceInsertPower(){
  if(state.resultShown&&!state.editAfterResult){ceInsertTemplate('⟰',true);return;}
@@ -3287,8 +3287,10 @@ function ceNormalizeTemplates(raw){
      else if(f.kind==='⦗')out+='exp('+p[0]+')';
      else if(f.kind==='⦃'){
        const exponent=p[0].replace(/−/g,'-');
-       if(!/[0-9.]$/.test(out)||!/^[-+]?\d+$/.test(exponent))throw Error('Syntax ERROR');
-       out+='E'+exponent;
+       if(!/^[-+]?\d+$/.test(exponent))throw Error('Syntax ERROR');
+       if(/(?:^|[^A-Za-z0-9.])(?:\d+(?:\.\d*)?|\.\d+)$/.test(out))out+='E'+exponent;
+       else if(/(?:Ans|[A-FXYMπℯ)]|!)$/.test(out))out+='×(10^('+exponent+'))';
+       else throw Error('Syntax ERROR');
      }
      else if(f.kind==='⟲')out+='abs('+p[0]+')';
      i=f.end+1;
