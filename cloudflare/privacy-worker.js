@@ -1,41 +1,38 @@
-// Bernio Teacher privacy v2 — requires D1 binding DB, secret TEACHER_KEY (>=32 chars)
-// and a Cron Trigger "* * * * *". No real names or device metadata are stored.
+// Bernio Teacher privacy v3 — D1 binding DB and Cron Trigger * * * * *.
+// Per-room capability tokens, no global password; no names or device metadata stored.
 const ORIGINS=new Set(["https://bernio.cz","https://www.bernio.cz","https://berniocal.github.io"]);
 const MAX_MINUTES=180;
 const now=()=>Math.floor(Date.now()/1000);
 const dayCZ=(t=Date.now())=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Prague",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(t));
 const validCode=x=>typeof x==="string"&&/^[A-Z0-9]{3}$/.test(x);
-const validAlias=x=>typeof x==="string"&&/^Z[0-9A-F]{12}$/.test(x);
+const validAlias=x=>typeof x==="string"&&/^(?:[1-9]|[1-9][0-9])$/.test(x);
+const validToken=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
+async function hash(x){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(x))),b=>b.toString(16).padStart(2,"0")).join("");}
+function bearer(req){const h=req.headers.get("Authorization")||"";return h.startsWith("Bearer ")&&validToken(h.slice(7))?h.slice(7):null;}
 const reason=x=>["hidden","pagehide","offline","fullscreen","viewport","locked"].includes(x)?x:null;
 const validPid=x=>typeof x==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
 const prep=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const changes=r=>Number(r?.meta?.changes||0);
-async function authorized(req,env){
- const secret=env.TEACHER_KEY, header=req.headers.get("Authorization")||"";
- if(typeof secret!=="string"||secret.length<32||!header.startsWith("Bearer ")||header.length>1024)return false;
- const enc=new TextEncoder(),[a,b]=await Promise.all([secret,header.slice(7)].map(x=>crypto.subtle.digest("SHA-256",enc.encode(x))));
- let d=0;const aa=new Uint8Array(a),bb=new Uint8Array(b);for(let i=0;i<aa.length;i++)d|=aa[i]^bb[i];return d===0;
-}
 const SCHEMA=[
- "CREATE TABLE IF NOT EXISTS privacy_codes (day TEXT NOT NULL,code TEXT NOT NULL,PRIMARY KEY(day,code))",
- "CREATE TABLE IF NOT EXISTS privacy_rooms (day TEXT NOT NULL,code TEXT NOT NULL,created INTEGER NOT NULL,from_ts INTEGER NOT NULL,to_ts INTEGER NOT NULL,expires INTEGER NOT NULL,PRIMARY KEY(day,code))",
- "CREATE TABLE IF NOT EXISTS privacy_aliases (day TEXT NOT NULL,code TEXT NOT NULL,alias TEXT NOT NULL,PRIMARY KEY(day,code,alias))",
- "CREATE TABLE IF NOT EXISTS privacy_participants (pid TEXT PRIMARY KEY,day TEXT NOT NULL,code TEXT NOT NULL,alias TEXT NOT NULL,since_ts INTEGER NOT NULL,last_seen INTEGER NOT NULL,visible INTEGER NOT NULL DEFAULT 1,online INTEGER NOT NULL DEFAULT 1,locked INTEGER NOT NULL DEFAULT 0,violations INTEGER NOT NULL DEFAULT 0,last_reason TEXT,UNIQUE(day,code,alias))",
- "CREATE INDEX IF NOT EXISTS privacy_part_room ON privacy_participants(day,code)",
- "CREATE INDEX IF NOT EXISTS privacy_room_exp ON privacy_rooms(expires)"
+ "CREATE TABLE IF NOT EXISTS private3_codes (day TEXT NOT NULL,code TEXT NOT NULL,PRIMARY KEY(day,code))",
+ "CREATE TABLE IF NOT EXISTS private3_rooms (day TEXT NOT NULL,code TEXT NOT NULL,created INTEGER NOT NULL,from_ts INTEGER NOT NULL,to_ts INTEGER NOT NULL,expires INTEGER NOT NULL,owner_hash TEXT NOT NULL,view_hash TEXT NOT NULL,join_hash TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(day,code))",
+ "CREATE TABLE IF NOT EXISTS private3_aliases (day TEXT NOT NULL,code TEXT NOT NULL,alias TEXT NOT NULL,PRIMARY KEY(day,code,alias))",
+ "CREATE TABLE IF NOT EXISTS private3_participants (pid TEXT PRIMARY KEY,day TEXT NOT NULL,code TEXT NOT NULL,alias TEXT NOT NULL,since_ts INTEGER NOT NULL,last_seen INTEGER NOT NULL,visible INTEGER NOT NULL DEFAULT 1,online INTEGER NOT NULL DEFAULT 1,locked INTEGER NOT NULL DEFAULT 0,violations INTEGER NOT NULL DEFAULT 0,last_reason TEXT,UNIQUE(day,code,alias))",
+ "CREATE INDEX IF NOT EXISTS private3_part_room ON private3_participants(day,code)",
+ "CREATE INDEX IF NOT EXISTS private3_room_exp ON private3_rooms(expires)"
 ];
 async function initialize(db){await db.batch(SCHEMA.map(q=>db.prepare(q)));}
 async function cleanup(db,t=now()){
  // D1 batch is transactional. Remove expired rooms and their participant/alias rows.
  await db.batch([
-  prep(db,"DELETE FROM privacy_participants WHERE NOT EXISTS (SELECT 1 FROM privacy_rooms r WHERE r.day=privacy_participants.day AND r.code=privacy_participants.code AND r.expires>?)",t),
-  prep(db,"DELETE FROM privacy_aliases WHERE NOT EXISTS (SELECT 1 FROM privacy_rooms r WHERE r.day=privacy_aliases.day AND r.code=privacy_aliases.code AND r.expires>?)",t),
-  prep(db,"DELETE FROM privacy_rooms WHERE expires<=?",t),
-  prep(db,"DELETE FROM privacy_codes WHERE day<?",dayCZ(t*1000))
+  prep(db,"DELETE FROM private3_participants WHERE NOT EXISTS (SELECT 1 FROM private3_rooms r WHERE r.day=private3_participants.day AND r.code=private3_participants.code AND r.expires>?)",t),
+  prep(db,"DELETE FROM private3_aliases WHERE NOT EXISTS (SELECT 1 FROM private3_rooms r WHERE r.day=private3_aliases.day AND r.code=private3_aliases.code AND r.expires>?)",t),
+  prep(db,"DELETE FROM private3_rooms WHERE expires<=?",t),
+  prep(db,"DELETE FROM private3_codes WHERE day<?",dayCZ(t*1000))
  ]);
 }
 export default {
- async scheduled(controller,env,ctx){ctx.waitUntil(cleanup(env.DB));},
+ async scheduled(controller,env,ctx){ctx.waitUntil((async()=>{await initialize(env.DB);await cleanup(env.DB);})());},
  async fetch(req,env){
   const u=new URL(req.url),path=u.pathname,method=req.method,origin=req.headers.get("Origin");
   const headers={"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store, private","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Vary":"Origin","Access-Control-Allow-Methods":"GET,POST,OPTIONS","Access-Control-Allow-Headers":"Content-Type, Authorization","Access-Control-Max-Age":"600"};
@@ -44,41 +41,43 @@ export default {
   const bad=(error,status=400)=>json({ok:false,error},status);
   if(origin&&!ORIGINS.has(origin))return bad("Origin not allowed",403);
   if(method==="OPTIONS")return new Response(null,{status:204,headers});
-  if(path==="/api/health"&&method==="GET")return json({ok:true,privacyVersion:2});
-  const teacher=path==="/api/teacher"||path==="/api/init"||path==="/api/qr"||path==="/api/used"||path==="/api/close"||path.startsWith("/api/room/");
-  if(teacher&&!await authorized(req,env))return bad("Teacher authentication required",401);
+  if(path==="/api/health"&&method==="GET")return json({ok:true,privacyVersion:3});
+
   if(!env.DB)return bad("Database unavailable",503);
   const db=env.DB,t=now(),today=dayCZ(t*1000);
   try{
-   if(path==="/api/teacher"&&method==="GET"){await prep(db,"SELECT 1 FROM privacy_rooms LIMIT 1").first();return json({ok:true,privacyVersion:2});}
-   if(path==="/api/init"&&method==="POST"){await initialize(db);return json({ok:true});}
-   if(path==="/api/used"&&method==="GET"){
-    const {results}=await prep(db,"SELECT code FROM privacy_codes WHERE day=? ORDER BY code",today).all();return json({ok:true,day:today,used:results});
-   }
    if(path==="/api/qr"&&method==="POST"){
     const b=await req.json().catch(()=>({})),code=b.code,day=b.day,from=b.fromTs,to=b.toTs;
     if(!validCode(code)||day!==today||b.type!=="START"||!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||to<=t||from<t-60||to<=from||to-from>300||dayCZ(from*1000)!==day||dayCZ(to*1000)!==day)return bad("Invalid START window (today, max 5 min)");
     const minutes=b.examMinutes;
     if(!Number.isInteger(minutes)||minutes<1||minutes>MAX_MINUTES)return bad("Invalid exam duration (1–180 min)");
     const aliases=b.aliases;
-    if(!Array.isArray(aliases)||aliases.length<1||aliases.length>200||aliases.some(x=>!validAlias(x))||new Set(aliases).size!==aliases.length)return bad("Invalid assigned student codes");
+    if(!Array.isArray(aliases)||aliases.length<1||aliases.length>99||aliases.some(x=>!validAlias(x))||new Set(aliases).size!==aliases.length)return bad("Invalid assigned student codes");
+    const {ownerToken,viewToken,joinToken}=b;
+    if(![ownerToken,viewToken,joinToken].every(validToken)||new Set([ownerToken,viewToken,joinToken]).size!==3)return bad("Invalid room keys");
+    const [ownerHash,viewHash,joinHash]=await Promise.all([ownerToken,viewToken,joinToken].map(hash));
+    await initialize(db);
     try{
-     const statements=[prep(db,"INSERT INTO privacy_codes(day,code) VALUES (?,?)",day,code),prep(db,"INSERT INTO privacy_rooms(day,code,created,from_ts,to_ts,expires) VALUES (?,?,?,?,?,?)",day,code,t,from,to,to+minutes*60)];
+     const statements=[prep(db,"INSERT INTO private3_codes(day,code) VALUES (?,?)",day,code),prep(db,"INSERT INTO private3_rooms(day,code,created,from_ts,to_ts,expires,owner_hash,view_hash,join_hash) VALUES (?,?,?,?,?,?,?,?,?)",day,code,t,from,to,to+minutes*60,ownerHash,viewHash,joinHash)];
      // 33 aliases per statement keeps D1 bound params <= 100.
-     for(let i=0;i<aliases.length;i+=33){const chunk=aliases.slice(i,i+33);statements.push(prep(db,"INSERT INTO privacy_aliases(day,code,alias) VALUES "+chunk.map(()=>"(?,?,?)").join(","),...chunk.flatMap(a=>[day,code,a])));}
+     for(let i=0;i<aliases.length;i+=33){const chunk=aliases.slice(i,i+33);statements.push(prep(db,"INSERT INTO private3_aliases(day,code,alias) VALUES "+chunk.map(()=>"(?,?,?)").join(","),...chunk.flatMap(a=>[day,code,a])));}
      await db.batch(statements);
     }catch(e){if(/unique|constraint/i.test(String(e?.message||e)))return bad("Code already used today",409);throw e;}
-    const inner={type:"START",code,day,ts:t,expSec:to-from,fromTs:from,toTs:to,privacyVersion:2};
-    return json({inner,wrapped:{payload:JSON.stringify(inner)}});
+    const inner={type:"START",code,day,ts:t,expSec:to-from,fromTs:from,toTs:to,privacyVersion:3,joinToken};
+    return json({inner,expires:to+minutes*60,wrapped:{payload:JSON.stringify(inner)}});
    }
    if(path==="/api/join"&&method==="POST"){
     const b=await req.json().catch(()=>({})),code=b.code,alias=b.name??b.ident??b.nickname;
-    if(!validCode(code)||!validAlias(alias))return bad("Zadej přidělený kód žáka, nikoliv jméno.");
+    if(!validCode(code)||!validAlias(alias)||!validToken(b.joinToken))return bad("Zadej přidělené číslo žáka 1–99.");
+    const joinHash=await hash(b.joinToken);
+    // Bound attempts per room, including rejected numbers; never log raw names or IP addresses.
+    const attempt=await prep(db,"UPDATE private3_rooms SET attempts=attempts+1 WHERE day=? AND code=? AND join_hash=? AND from_ts<=? AND to_ts>=? AND expires>? AND attempts<300",today,code,joinHash,t,t,t).run();
+    if(!changes(attempt))return bad("QR expired, invalid or join limit reached",403);
     const pid=crypto.randomUUID();
     try{
-     const result=await prep(db,`INSERT INTO privacy_participants(pid,day,code,alias,since_ts,last_seen)
-       SELECT ?,r.day,r.code,a.alias,?,? FROM privacy_rooms r JOIN privacy_aliases a ON a.day=r.day AND a.code=r.code
-       WHERE r.day=? AND r.code=? AND a.alias=? AND r.from_ts<=? AND r.to_ts>=? AND r.expires>?`,pid,t,t,today,code,alias,t,t,t).run();
+     const result=await prep(db,`INSERT INTO private3_participants(pid,day,code,alias,since_ts,last_seen)
+       SELECT ?,r.day,r.code,a.alias,?,? FROM private3_rooms r JOIN private3_aliases a ON a.day=r.day AND a.code=r.code
+       WHERE r.day=? AND r.code=? AND a.alias=? AND r.join_hash=? AND r.from_ts<=? AND r.to_ts>=? AND r.expires>?`,pid,t,t,today,code,alias,joinHash,t,t,t).run();
      if(!changes(result))return bad("Kód žáka nebo QR není platný",403);
     }catch(e){if(/unique|constraint/i.test(String(e?.message||e)))return bad("Kód žáka již byl použit",409);throw e;}
     return json({ok:true,pid});
@@ -91,22 +90,28 @@ export default {
     const visible=isEvent?!["hidden","pagehide"].includes(why):b.visible===true;
     const online=isEvent?why!=="offline":b.online===true;
     const locked=isEvent?["hidden","pagehide","offline","fullscreen","viewport","locked"].includes(why):b.locked===true;
-    const result=await prep(db,`UPDATE privacy_participants SET last_seen=?,visible=MIN(visible,?),online=MIN(online,?),locked=MAX(locked,?),violations=violations+?,last_reason=COALESCE(?,last_reason)
-     WHERE pid=? AND code=? AND day=? AND EXISTS(SELECT 1 FROM privacy_rooms r WHERE r.day=privacy_participants.day AND r.code=privacy_participants.code AND r.expires>?)`,t,+visible,+online,+locked,+(isEvent||locked||!visible||!online),why,pid,code,today,t).run();
+    const result=await prep(db,`UPDATE private3_participants SET last_seen=?,visible=MIN(visible,?),online=MIN(online,?),locked=MAX(locked,?),violations=violations+?,last_reason=COALESCE(?,last_reason)
+     WHERE pid=? AND code=? AND day=? AND EXISTS(SELECT 1 FROM private3_rooms r WHERE r.day=private3_participants.day AND r.code=private3_participants.code AND r.expires>?)`,t,+visible,+online,+locked,+(isEvent||locked||!visible||!online),why,pid,code,today,t).run();
     return changes(result)?json({ok:true}):bad("Participant not found or room closed",404);
    }
    if(path.startsWith("/api/room/")&&method==="GET"){
     const code=path.split("/").pop();if(!validCode(code))return bad("Bad code");
-    const room=await prep(db,"SELECT expires FROM privacy_rooms WHERE day=? AND code=? AND expires>?",today,code,t).first();
+    const token=bearer(req);if(!token)return bad("Room key required",401);
+    const keyHash=await hash(token);
+    const room=await prep(db,"SELECT expires FROM private3_rooms WHERE day=? AND code=? AND expires>? AND (owner_hash=? OR view_hash=?)",today,code,t,keyHash,keyHash).first();
     if(!room)return bad("Room closed or not found",404);
-    const {results}=await prep(db,`SELECT p.alias,p.since_ts,p.last_seen,p.visible,p.online,p.locked,p.violations,p.last_reason FROM privacy_participants p JOIN privacy_rooms r ON p.day=r.day AND p.code=r.code
+    const {results}=await prep(db,`SELECT p.alias,p.since_ts,p.last_seen,p.visible,p.online,p.locked,p.violations,p.last_reason FROM private3_participants p JOIN private3_rooms r ON p.day=r.day AND p.code=r.code
      WHERE p.day=? AND p.code=? AND r.expires>? ORDER BY p.since_ts`,today,code,t).all();
     return json({ok:true,code,day:today,now:t,expires:room.expires,participants:results.map(p=>({name:p.alias,since:p.since_ts,lastSeen:p.last_seen,visible:!!p.visible,online:!!p.online,locked:!!p.locked,violations:p.violations,lastReason:p.last_reason}))});
    }
    if(path==="/api/close"&&method==="POST"){
     const b=await req.json().catch(()=>({}));if(!validCode(b.code)||b.day!==today)return bad("Bad room");
+    const token=bearer(req);if(!token)return bad("Room owner key required",401);
+    const keyHash=await hash(token);
+    const room=await prep(db,"SELECT code FROM private3_rooms WHERE day=? AND code=? AND owner_hash=?",today,b.code,keyHash).first();
+    if(!room)return bad("Room closed or not found",404);
     // Code tombstone remains until next day; old QR cannot reopen the room.
-    await db.batch([prep(db,"DELETE FROM privacy_participants WHERE day=? AND code=?",today,b.code),prep(db,"DELETE FROM privacy_aliases WHERE day=? AND code=?",today,b.code),prep(db,"DELETE FROM privacy_rooms WHERE day=? AND code=?",today,b.code)]);
+    await db.batch([prep(db,"DELETE FROM private3_participants WHERE day=? AND code=?",today,b.code),prep(db,"DELETE FROM private3_aliases WHERE day=? AND code=?",today,b.code),prep(db,"DELETE FROM private3_rooms WHERE day=? AND code=? AND owner_hash=?",today,b.code,keyHash)]);
     return json({ok:true,closed:true});
    }
    return bad("Not found",404);
