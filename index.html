@@ -309,6 +309,7 @@ body.exam-on .calc{
         <span class="badge auto" id="bSCI">SCI</span>
         <span class="badge auto" id="bMem">M</span>
         <span class="badge auto" id="bSTO">STO</span>
+        <span class="badge auto" id="bReplay"></span>
         <span class="badge auto" id="bExamTimer"></span>
         <span class="badge auto" id="bExamCode" style="margin-left:auto"></span>
       </div>
@@ -1583,6 +1584,10 @@ function scrollToCaret(){
   else if(cr.left<wr.left+pad) wrap.scrollLeft -= (wr.left - cr.left + pad);
 }
 function render(){
+  const replayBadge=document.getElementById('bReplay');
+  if(replayBadge){const up=state.calcMode==='COMP'&&state.history.length>0&&(state.historyPos===null||state.historyPos>0),down=state.historyPos!==null&&state.historyPos<state.history.length;
+    replayBadge.textContent=state.multiQueue.length?'Disp':(up?'▲':'')+(down?'▼':'');
+    replayBadge.classList.toggle('on',!!replayBadge.textContent);}
   bShift.classList.toggle('on',state.shift);
   bAlpha.classList.toggle('on',state.alpha);
   bHyp.classList.toggle('on',state.hyp);
@@ -2677,6 +2682,7 @@ onPD(qs('#btnEq'),equalsKey);
 onPDAll('[data-act]', el=>{ const a=el.dataset.act; if(a==='del') back(); else if(a==='ac') ac(false,true); });
 
 function opAfterResult(sym){
+  state.multiQueue=[];state.historyPos=null;state.historyDraft=null;state.eng=false;state.engExponent=null;
   // Speciální chování: po A × B% – okamžitý výsledek pro + / −
   if ((sym==='+' || sym==='−') && state.resultShown && !state.editAfterResult &&
       state.lastPercentCtx && state.lastPercentCtx.op === '×'){
@@ -3792,6 +3798,7 @@ updateExamUI();
 /* klávesnice */
 addEventListener('keydown',e=>{
   const k=e.key;
+  if(k!=='Escape')__acTapCount=0;
   if(e.target&&(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||e.target.isContentEditable))return;
   if(k==='Insert'){e.preventDefault();state.overwrite=!state.overwrite;render();return;}
   if(k==='Delete'){e.preventDefault();back();return;}
