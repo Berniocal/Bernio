@@ -497,7 +497,7 @@ box.innerHTML = `
 
 
 const qs=s=>document.querySelector(s);
-function onPD(el, fn){ if(!el) return; el.addEventListener('pointerdown', fn, {passive:true}); }
+function onPD(el, fn){ if(!el) return; el.addEventListener('pointerdown', ()=>{if(el.dataset.act!=='ac')__acTapCount=0;fn();}, {passive:true}); }
 function onPDAll(sel,fn){ document.querySelectorAll(sel).forEach(el=>onPD(el,()=>fn(el))); }
 /* === autopřizpůsobení výšce v ne-fullscreenu === */
 const calcBox = document.getElementById('calc');
@@ -715,6 +715,7 @@ if (state.modeStage === 142) {
 
  
 function handleMenuChoice(digit){
+  if([11,115,116,160].includes(state.modeStage)&&['1','2','3'].includes(digit))clearReplay();
   // === NOVÉ MODE stránky ===
   if (state.modeStage === 11){
     if (digit==='1'){ state.calcMode='COMP'; saveCalcMode(); state.modeStage=0; state.resultShown=false; state.resultStr=''; render(); return true; }
@@ -1112,6 +1113,7 @@ const Exam = (() => {
   const S = { active:false, pid:null, startAt:0, timerId:0, token:null };
 
   function setUIOn(code){
+    clearReplay();
     state.examActive = true;
     state.examCode   = code;
     updateExamUI();
@@ -1381,7 +1383,7 @@ body: JSON.stringify({
 
 <script>
 let state={
-  raw:'', cursor:0, overwrite:false, ans:0, drg:'DEG', shift:false, alpha:false, hyp:false, eng:false, norm:2,
+  raw:'', cursor:0, overwrite:false, history:[],historyPos:null,historyDraft:null,multiQueue:[], ans:0, drg:'DEG', shift:false, alpha:false, hyp:false, eng:false, norm:2,
   fix:null, sci:null,
   dmsDisplay:false, frac:false, fracMixed:true, fracPrefMixed:true, memory:0, memOn:false,
   lastRes:null, resultShown:false, resultStr:'', editAfterResult:false,
@@ -1850,6 +1852,7 @@ function stopExamColorCycle(){
 }
 
 function clearForNewEntry(){
+ state.historyPos=null;state.historyDraft=null;state.multiQueue=[];state.eng=false;state.engExponent=null;
  state.percentSuffix = ''; state.lastPercentCtx = null;            // <<< přidáno
   // UI prefix (např. n= po DT) se smaže při nové editaci
   if (state.exprPrefix) state.exprPrefix='';
@@ -1866,7 +1869,8 @@ function insRaw(txt){
 }
 
 function moveCursorTokenAware(step){
-  if(state.resultShown) state.editAfterResult=true;
+  state.multiQueue=[];
+  if(state.resultShown){state.editAfterResult=true;state.resultShown=false;state.resultStr='';state.repeat=null;state.cursor=step<0?state.raw.length:0;state.historyPos=null;state.historyDraft=null;return;}
   state.cursor=bernioCursorStep(state.raw,state.cursor,step);
 }
 // === FRACTION TOGGLE (d/c) v řádku zadávání ===
@@ -1925,6 +1929,7 @@ function toggleFractionAtCursor(){
 }
 
 function back(){
+  state.multiQueue=[];state.historyPos=null;state.historyDraft=null;
   if(state.modeStage>0){state.modeStage=0;render();return;}
   if(state.shift){state.shift=false;state.overwrite=!state.overwrite;render();return;}
   state.resultShown=false;state.resultStr='';state.editAfterResult=false;
@@ -1954,8 +1959,10 @@ function __trackACTap(){
   }
 }
 
-function ac(hard=false){
-  __trackACTap();
+function ac(hard=false,physical=false){
+  if(physical&&!state.shift&&!state.alpha&&!state.modeStage)__trackACTap();else __acTapCount=0;
+  state.historyPos=null;state.historyDraft=null;state.multiQueue=[];state.repeat=null;state.eng=false;state.engExponent=null;
+  if(hard)clearReplay();
   state.raw=''; state.cursor=0; state.overwrite=false; state.shift=false;state.alpha=false;state.hyp=false;state.waitingSTO=false;state.waitingRCL=false;state.modeStage=0; if(hard){ state.ans=0; }
   state.resultShown=false; state.resultStr=''; state.lastRes=null;
   state.editAfterResult=false; document.getElementById('exprWrap').scrollLeft=0;
@@ -2052,6 +2059,8 @@ function showSDBrowse(prefix, value){
 }
 
 function handleArrowSD(dir){
+  if(state.modeStage>0)return;
+  if(state.calcMode==='COMP'){replayBrowse(dir);return;}
   if (state.calcMode !== 'SD') return;
 
   const n = (state.statX||[]).length;
@@ -2123,7 +2132,7 @@ onPD(qs('#btnInv'), ()=>{
 function insertCP(op){ if(state.resultShown && !state.editAfterResult) return; if(state.cursor===0 || !/[0-9]/.test(state.raw[state.cursor-1])) return; insRaw(op); }
 onPD(qs('#btnComb'),()=>{ if(state.shift){ state.shift=false; insertCP('P'); } else insertCP('C'); });
 
-onPD(qs('#btnPolRec'),()=>{ clearForNewEntry(); if(state.shift){ state.shift=false; insRaw('Rec(');} else insRaw('Pol('); });
+onPD(qs('#btnPolRec'),()=>{ if(state.alpha&&!state.waitingSTO&&!state.waitingRCL){state.alpha=false;insRaw(':');return;} clearForNewEntry(); if(state.shift){ state.shift=false; insRaw('Rec(');} else insRaw('Pol('); });
 onPD(qs('#btnPow3'),()=>{
   if(state.resultShown && !state.editAfterResult){
     state.editAfterResult = true;
@@ -2561,7 +2570,7 @@ function handlePercentImmediate(){
 }
 
 
-onPD(qs('#btnEq'), ()=>{ 
+function equalsKey(){ 
   if (state.shift){
     state.shift = false;
     insRaw('%');              // vlož „%“
@@ -2620,7 +2629,7 @@ onPD(qs('#btnEq'), ()=>{
         if (!argRaw) argRaw = (ps.rawAtSelect||'').trim();
         let arg = state.ans;
         if (argRaw){
-          try{ arg = evalRPN(toRPN(tokenize(argRaw))); }catch(_){ arg = NaN; }
+          try{ arg = quickEvalToNumber(argRaw); }catch(_){ arg = NaN; }
         }
         if (ps.digit==='1') v=statPredictY(arg);
         else if (ps.digit==='2') v=statPredictX(arg,1);
@@ -2645,17 +2654,18 @@ onPD(qs('#btnEq'), ()=>{
     return;
   }
 
-  // běžné "="
+  // běžné "="; další část několikanásobného výrazu má přednost.
+  if(state.multiQueue.length&&state.resultShown&&!state.editAfterResult){state.raw=state.multiQueue.shift();state.cursor=state.raw.length;state.repeat=null;evaluate(true);return;}
   if (state.resultShown && !state.editAfterResult && state.repeat){
     const sym = prettyOp(state.repeat.op);
     state.raw = 'Ans' + sym + String(state.repeat.rhs);
     state.cursor = state.raw.length;
   }
   evaluate();
-});
+}
+onPD(qs('#btnEq'),equalsKey);
 
-
-onPDAll('[data-act]', el=>{ const a=el.dataset.act; if(a==='del') back(); else if(a==='ac') ac(); });
+onPDAll('[data-act]', el=>{ const a=el.dataset.act; if(a==='del') back(); else if(a==='ac') ac(false,true); });
 
 function opAfterResult(sym){
   // Speciální chování: po A × B% – okamžitý výsledek pro + / −
@@ -2867,6 +2877,7 @@ function statPredictX(y, which=1){
 
 function captureRepeat(tokens){
   const n = tokens.length;
+  if(n!==3||tokens[0].type!=='num'||tokens[1].type!=='op'){state.repeat=null;return;}
   if(n<3 || tokens[n-1].type!=='num'){ state.repeat=null; return; }
   let i = n-2;
   while(i>=0 && !(tokens[i].type==='op' && ['+','-','*','/','^'].includes(tokens[i].op))) i--;
@@ -2877,14 +2888,14 @@ function captureRepeat(tokens){
 function normalizeInput(s){
 // nejdřív jen přepisy znaků (mezery zatím NEcháme)
 s = s.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-');
-s = s.replace(/\u2060/g, '').replace(/∟/g,'ʟ');
+s = s.replace(/\u2060\^\(2\)/g,'²').replace(/\u2060\^\(3\)/g,'³').replace(/\u2060\^\(-1\)/g,'⁻¹').replace(/\u2060/g, '').replace(/∟/g,'ʟ');
 s = s.replace(/RAN#(?!\s*\()/g, 'RAN#()'); // RAN# → RAN#() pokud nemá ( )
 
 // --- tady: nejdřív chyť "sin 60" → sin(60) (mezery nám pomůžou)
 s = applyImplicitTrig(s);
 
 // --- implicitní násobení: číslo těsně před π -> vlož *
-s = s.replace(/(\d+(?:\.\d+)?)(\s*)π/g, '$1*$2π');
+s = s.replace(/(\d+(?:\.\d+)?)(\s*)π/g, '$1π');
 
 // --- EXP se závorkou: 5E(-3) -> 5*10^(-3)
 s = s.replace(/(\d+(?:\.\d+)?)[Ee]\(/g, '$1*10^(');
@@ -2923,8 +2934,7 @@ s = autoCloseUnary(s);
        .replace(/tan\^\(-1\)\(/g,'atan(');
 
   // Ans, π
-  s = s.replace(/Ans/g, String(state.ans))
-       .replace(/π/g,   String(Math.PI)).replace(/(?<![A-Za-z0-9.])e(?![A-Za-z0-9])/g,String(Math.E));
+  // Constants are tokenized separately, preserving implicit multiplication and EXP.
 
   // DMS převody
   s = s.replace(
@@ -3193,16 +3203,21 @@ function tokenize(s){
       }
       t.push({type:'num',value:+num}); i=j; continue;
     }
+    if(c==='π'||s.startsWith('Ans',i)||(c==='e'&&!/[A-Za-z]/.test(s[i+1]||''))){t.push({type:'id',value:c==='π'?'π':c==='e'?'e':'Ans'});i+=s.startsWith('Ans',i)?3:1;continue;}
+    if(/^[A-FXYM]$/.test(c)){t.push({type:'id',value:c});i++;continue;}
     if(lettr(c)){ let j=i+1, id=c; while(j<s.length&&/[A-Za-z0-9_#]/.test(s[j])) id+=s[j++]; t.push({type:'id',value:id}); i=j; continue; }
     if(c==='('||c===')'||c===','){ t.push({type:c}); i++; continue; }
     if(c==='+'||c==='-'||c==='*'||c==='/'||c==='^'){ t.push({type:'op',op:c}); i++; continue; }
+    if(s.startsWith('⁻¹',i)){t.push({type:'post',op:'reciprocal'});i+=2;continue;}
+    if(c==='²'||c==='³'){t.push({type:'post',op:c==='²'?'square':'cube'});i++;continue;}
     if(c==='!'||c==='%'){ t.push({type:'post',op:c}); i++; continue; }
     throw Error('Neznámý znak: '+c);
   }
-  return t;
+  const out=[];for(const x of t){const p=out.at(-1);if(p&&(p.type==='num'||p.type===')'||p.type==='post'||p.type==='id'&&/^(?:[A-FXYM]|π|e|Ans)$/.test(p.value))&&(x.type==='('||x.type==='id'||x.type==='num'&&p.type!== 'num')&&x.value!=='mod')out.push({type:'op',op:'implicit'});out.push(x);}return out;
 }
 function substituteVars(tokens){
   for (const t of tokens){
+    if(t.type==='id'&&['π','e','Ans'].includes(t.value)){t.type='num';t.value=t.value==='π'?Math.PI:t.value==='e'?Math.E:state.ans;continue;}
     if (t.type==='id' && /^[A-FXYM]$/.test(t.value)){
       const v = state.memVars[t.value]??0;
       // nenastavené: necháme NaN, aby šel chytit v eval (Error)
@@ -3215,8 +3230,8 @@ function substituteVars(tokens){
 
 function toRPN(tokens){
   const out=[], ops=[], argc=[];
-  const prec={'unary-':5,'^':4,'*':3,'/':3,'mod':3,'+':2,'-':2,'!':6,'%':6};
-  const right={'^':1};
+  const prec={'unary-':4,'^':6,'implicit':5,'*':3,'/':3,'mod':3,'+':2,'-':2,'!':8,'%post':8,'square':8,'cube':8,'reciprocal':8};
+  const right={};
   let prev='start';
   for(const t of tokens){
     if(t.type==='num'){ out.push(t); prev='num'; continue; }
@@ -3234,7 +3249,6 @@ function toRPN(tokens){
     if(t.type==='op'){
       if(t.op==='-'&&(prev==='start'||prev==='op'||prev==='('||prev==='comma')){
         const u={type:'op',op:'unary-'};
-        while(ops.length&&ops[ops.length-1].type==='op'&&prec[ops[ops.length-1].op]>prec[u.op]) out.push(ops.pop());
         ops.push(u);
       }else{
         while(ops.length){
@@ -3247,9 +3261,8 @@ function toRPN(tokens){
       prev='op'; continue;
     }
     if(t.type==='post'){
-      const p={type:'op',op:t.op==='!'?'!':'%post'};
-      while(ops.length&&ops[ops.length-1].type==='op'&&prec[ops[ops.length-1].op]>prec['!']) out.push(ops.pop());
-      ops.push(p); prev='post'; continue;
+      const p={type:'op',op:t.op==='%'?'%post':t.op};
+      out.push(p); prev='post'; continue;
     }
     if(t.type==='('){ ops.push(t); argc.push(1); prev='('; continue; }
     if(t.type===','){ while(ops.length&&ops[ops.length-1].type!=='(') out.push(ops.pop()); if(argc.length) argc[argc.length-1]++; prev='comma'; continue; }
@@ -3263,7 +3276,7 @@ function toRPN(tokens){
   }
   while(ops.length){
     const x=ops.pop();
-    if(x.type==='(') throw Error('Chybí ")"');
+    if(x.type==='('){const n=argc.pop()||1;if(ops.at(-1)?.type==='func'){out.push({type:'func',name:ops.pop().name,argc:n});}continue;}
     if(x.type==='func') out.push({type:'func',name:x.name,argc:1}); else out.push(x);
   }
   return out;
@@ -3295,7 +3308,7 @@ const map={
   abs:a=>Math.abs(a), ceil:a=>Math.ceil(a), floor:a=>Math.floor(a), inv:a=>1/a,
   pow10:a=>10**a, pow:(a,b)=>a**b, nCr:(n,r)=>comb(n,r), nPr:(n,r)=>perm(n,r),
   gcd:(a,b)=>gcd(a,b), lcm:(a,b)=>lcm(a,b), mod:(a,b)=>mod(a,b),
-  'RAN#':()=>Math.random(), Rnd:a=>roundSig(a,10),
+  'RAN#':()=>Math.random(), Rnd:a=>state.fix!=null?Number(a.toFixed(state.fix)):Number(a.toPrecision(state.sci==null?10:state.sci||10)),
 
   Pol:(x,y)=>({t:'pair',a:Math.hypot(x,y),b:fromRad(Math.atan2(y,x))}),
   Rec:(r,th)=>{const rad=toRad(th);return{t:'pair',a:r*Math.cos(rad),b:r*Math.sin(rad)};},
@@ -3308,10 +3321,11 @@ const map={
     if(t.type==='num'){ st.push(t.value); continue; }
     if(t.type==='op'){
       if(t.op==='unary-'){ st.push(-st.pop()); continue; }
+      if(t.op==='square'||t.op==='cube'||t.op==='reciprocal'){const a=st.pop();st.push(t.op==='square'?a*a:t.op==='cube'?a*a*a:1/a);continue;}
       if(t.op==='!'){ st.push(fact(st.pop())); continue; }
       if(t.op==='%post'){ st.push(st.pop()/100); continue; }
       const b=st.pop(), a=st.pop();
-      st.push(t.op==='+'?a+b:t.op==='-'?a-b:t.op==='*'?a*b:t.op==='/'?a/b:t.op==='^'?a**b:mod(a,b));
+      st.push(t.op==='+'?a+b:t.op==='-'?a-b:(t.op==='*'||t.op==='implicit')?a*b:t.op==='/'?a/b:t.op==='^'?a**b:mod(a,b));
       continue;
     }
     if(t.type==='func'){ const args=[]; for(let i=0;i<t.argc;i++) args.unshift(st.pop()); st.push(map[t.name](...args)); continue; }
@@ -3643,8 +3657,33 @@ function updateResultView(){
 }
 
 
-function evaluate(){
+function clearReplay(){state.history=[];state.historyPos=null;state.historyDraft=null;state.multiQueue=[];}
+function replaySnapshot(){return {raw:state.raw,cursor:state.cursor,lastRes:state.lastRes?{...state.lastRes}:null,resultStr:state.resultStr,resultShown:state.resultShown,frac:state.frac,dmsDisplay:state.dmsDisplay};}
+function rememberReplay(){
+ if(state.calcMode!=='COMP'||!state.lastRes||!state.raw)return;
+ const item=replaySnapshot();state.history.push(item);
+ // Physical MS stores roughly 150 bytes. Bound by visible units plus result overhead.
+ while(state.history.length>1&&state.history.reduce((n,x)=>n+bernioEditUnits(x.raw).length+12,0)>150)state.history.shift();
+ state.historyPos=null;state.historyDraft=null;
+}
+function replayBrowse(dir){
+ if(!state.history.length)return;
+ if(state.historyPos===null){if(dir>0)return;state.historyDraft=replaySnapshot();state.historyPos=state.history.length-1;
+   if(state.resultShown&&state.raw===state.history.at(-1).raw&&state.history.length>1)state.historyPos--;
+ }else state.historyPos=Math.max(0,Math.min(state.history.length,state.historyPos+dir));
+ const item=state.historyPos===state.history.length?state.historyDraft:state.history[state.historyPos];
+ if(item){Object.assign(state,item,{cursor:item.raw.length,editAfterResult:false,repeat:null,multiQueue:[]});render();}
+ if(state.historyPos===state.history.length){state.historyPos=null;state.historyDraft=null;}
+}
+function splitStatements(raw){
+ let depth=0,start=0;const parts=[];
+ for(let i=0;i<raw.length;i++){if(raw[i]==='(')depth++;else if(raw[i]===')')depth--;else if(raw[i]===':'&&depth===0){parts.push(raw.slice(start,i).trim());start=i+1;}}
+ parts.push(raw.slice(start).trim());if(parts.some(x=>!x))throw Error('Syntax Error');return parts;
+}
+function evaluate(continuation=false){
   try{
+    if(!continuation){const parts=splitStatements(state.raw);state.multiQueue=parts.slice(1);state.raw=parts[0];state.cursor=state.raw.length;}
+    state.eng=false;state.engExponent=null;state.dmsDisplay=false;
         // --- Zachyť jednotku vstupu: DEG (°/DMS), RAD (…r), GRAD (…g)
     const rawTrim = (state.raw || '').trim();
     let srcUnit = null;      // 'DEG' | 'RAD' | 'GRAD' | null
@@ -3719,12 +3758,12 @@ if (hadSep) {
 if (hadDMS && state.drg === 'DEG') { state.dmsDisplay = true; }
 
 state.editAfterResult = false;
-updateResultView();
+updateResultView();rememberReplay();
 
 
   }catch(_){
     state.lastRes=null; state.resultStr='Error';
-    state.resultShown=true; state.editAfterResult=false; state.repeat=null; render();
+    state.multiQueue=[];state.resultShown=true; state.editAfterResult=false; state.repeat=null; render();
   }
 }
 
@@ -3741,39 +3780,6 @@ fitToViewport();
 updateExamUI();
 
 
-// --- AUTO ZAHŘÍVACÍ VÝPOČET S 1÷3 + AC ---
-// Po startu kalkulačka potichu spočítá 1÷3, tím se „probere“ formátování
-// pro desetinná čísla (Norm2/Fix/Sci), a pak se udělá AC,
-// takže na displeji nic nebude. Ans si vrátíme na původní hodnotu.
-
-setTimeout(() => {
-  try {
-    const prevAns = state.ans;  // schovej si starý Ans
-
-    // začni s prázdným vstupem
-    state.raw = '';
-    state.cursor = 0;
-    state.resultShown = false;
-    state.resultStr = '';
-
-    // skrytě zadáme 1÷3 přes stejné funkce jako klávesnice
-    insRaw('1');
-    insRaw('÷');
-    insRaw('3');
-    evaluate();   // proběhne formátování pro desetinný výsledek
-
-    // vynulujeme displej jako po AC
-    ac();         // ac(false) nevymaže Ans
-
-    // vrátíme původní Ans, aby nebyl 1/3
-    state.ans = prevAns;
-  } catch (e) {
-    // kdyby se něco pokazilo, tiše to ignorujeme
-  }
-}, 0);
-
-
-
 /* klávesnice */
 addEventListener('keydown',e=>{
   const k=e.key;
@@ -3781,11 +3787,13 @@ addEventListener('keydown',e=>{
   if(k==='Insert'){e.preventDefault();state.overwrite=!state.overwrite;render();return;}
   if(k==='Delete'){e.preventDefault();back();return;}
   if(k==='L'){ insRaw('ʟ'); return; }
-  if(k==='Enter'){e.preventDefault();evaluate();return;}
+  if(k==='Enter'){e.preventDefault();equalsKey();return;}
   if(k==='Backspace'){e.preventDefault();back();return;}
-  if(k==='Escape'){e.preventDefault();ac();return;}
+  if(k==='Escape'){e.preventDefault();if(!e.repeat)ac(false,true);return;}
 if(k==='ArrowLeft'){e.preventDefault();handleArrowLeft();return;}
 if(k==='ArrowRight'){e.preventDefault();handleArrowRight();return;}
+if(k==='ArrowUp'||k==='ArrowDown'){e.preventDefault();handleArrowSD(k==='ArrowUp'?-1:1);return;}
+if(k===':'){insRaw(':');return;}
 
   if(/^[0-9]$/.test(k)){
     if(state.modeStage>0){ handleMenuChoice(k); }
