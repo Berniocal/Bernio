@@ -2151,7 +2151,7 @@ function __trackACTap(){
 
 function ac(hard=false){
   // V testovací variantě se školní QR režim neaktivuje.
-  state.raw=''; state.cursor=0; if(hard){ state.ans=0; }
+  state.raw=''; state.cursor=0; if(hard){ state.ans=0; state.ceAnsTerms=null; }
   state.resultShown=false; state.resultStr=''; state.lastRes=null;
   state.editAfterResult=false; document.getElementById('exprWrap').scrollLeft=0;
   state.percentSuffix=''; state.lastPercentCtx=null;               // <<< přidáno
@@ -3172,12 +3172,20 @@ function ceExactRPN(rpn){
    function rational(v){if(!Number.isFinite(v))throw 0;const m=String(v).match(/^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i);if(!m)throw 0;let n=BigInt(m[2]+(m[3]||''))*(m[1]?-1n:1n),p=(m[3]||'').length-Number(m[4]||0);if(Math.abs(p)>9)throw 0;return p>=0?rat(n,10n**BigInt(p)):rat(n*10n**BigInt(-p));}
    function put(m,k,v){const r=m.has(k)?add(m.get(k),v):v;if(r[0]===0n)m.delete(k);else m.set(k,r);if(m.size>8)throw 0;}
    function plus(a,b,subtract=false){const m=new Map(a);for(const [k,v] of b)put(m,k,subtract?neg(v):v);return m;}
-   function times(a,b){const m=new Map();for(const [x,u] of a)for(const [y,v] of b){const [f,k]=sqFree(x*y);put(m,k,mul(mul(u,v),rat(BigInt(f))));}return m;}
-   function div(a,b){if(b.size!==1)throw 0;const [[k,v]]=[...b];return times(a,new Map([[k,rat(v[1],v[0]*BigInt(k))]]));}
+   function times(a,b){const m=new Map();for(const [x,u] of a)for(const [y,v] of b){if(x===-1||y===-1){if(x!==1&&y!==1)throw 0;put(m,-1,mul(u,v));continue;}const [f,k]=sqFree(x*y);put(m,k,mul(mul(u,v),rat(BigInt(f))));}return m;}
+   function div(a,b){
+ if(b.size===2&&b.has(1)&&![...b.keys()].includes(-1)){
+   const conjugate=new Map([...b].map(([k,r])=>[k,k===1?r:neg(r)]));
+   return div(times(a,conjugate),times(b,conjugate));
+ }
+ if(b.size!==1)throw 0;const [[k,v]]=[...b];
+ if(k===-1){if(a.size!==1||!a.has(-1))throw 0;return one(mul(a.get(-1),rat(v[1],v[0])));}
+ return times(a,new Map([[k,rat(v[1],v[0]*BigInt(k))]]));
+}
    function singleR(a){if(a.size===0)return rat(0n);if(a.size!==1||!a.has(1))throw 0;return a.get(1);}
    const stack=[];
    for(const t of rpn){
-     if(t.type==='num'){stack.push(one(rational(t.value)));continue;}
+     if(t.type==='num'){stack.push(t.cePi?new Map([[-1,rat(1n)]]):t.ceAns?(state.ceAnsTerms?new Map(state.ceAnsTerms):(()=>{throw 0;})()):one(rational(t.value)));continue;}
      if(t.type==='op'){
        if(t.op==='unary-'){stack.push(plus(new Map(),stack.pop(),true));continue;}
        if(t.op==='%post'){stack.push(times(stack.pop(),one(rat(1n,100n))));continue;}
@@ -3194,6 +3202,7 @@ function ceExactRPN(rpn){
      if(t.type==='func'){
        if(t.name==='sqrt'&&t.argc===1){const [n,d]=singleR(stack.pop());if(n<0n)throw 0;if(n===0n){stack.push(new Map());continue;}const [f,k]=sqFree(Number(n*d));stack.push(new Map([[k,rat(BigInt(f),d)]]));}
        else if(t.name==='abs'&&t.argc===1){const r=singleR(stack.pop());stack.push(one(rat(abs(r[0]),r[1])));}
+       else if(['sin','cos','tan'].includes(t.name)&&t.argc===1){const a=stack.pop();let n,d;if(state.drg==='RAD'){if(a.size!==1||!a.has(-1))throw 0;[n,d]=a.get(-1);n*=12n;}else{[n,d]=singleR(a);n*=state.drg==='GRAD'?3n:1n;d*=state.drg==='GRAD'?50n:15n;}if(n%d!==0n)throw 0;let k=Number((n/d%24n+24n)%24n);const sine=j=>{j=(j%24+24)%24;const sign=j>=12?-1n:1n;if(j>=12)j-=12;if(j>6)j=12-j;switch(j){case 0:return new Map();case 2:return one(rat(sign,2n));case 3:return new Map([[2,rat(sign,2n)]]);case 4:return new Map([[3,rat(sign,2n)]]);case 6:return one(rat(sign));default:throw 0;}};stack.push(t.name==='sin'?sine(k):t.name==='cos'?sine(k+6):div(sine(k),sine(k+6)));}
        else throw 0;
        continue;
      }
@@ -3205,9 +3214,9 @@ function ceExactRPN(rpn){
    if(denom>1000000n)return null;
    const terms=[...m].filter(([,r])=>r[0]!==0n).sort((a,b)=>b[0]-a[0]);
    let numerator='',approx=0;
-   for(const [k,[n,d]] of terms){const c=n*(denom/d);if(abs(c)>100000000n)return null;approx+=Number(n)/Number(d)*Math.sqrt(k);const sign=c<0n?'−':numerator?'+':'';numerator+=sign+(k===1||abs(c)!==1n?String(abs(c)):'')+(k===1?'':'√'+k);}
+   for(const [k,[n,d]] of terms){const c=n*(denom/d);if(abs(c)>100000000n)return null;approx+=Number(n)/Number(d)*(k===-1?Math.PI:Math.sqrt(k));const sign=c<0n?'−':numerator?'+':'';numerator+=sign+(k===1||abs(c)!==1n?String(abs(c)):'')+(k===1?'':k===-1?'π':'√'+k);}
    numerator=numerator||'0';
-   return {numerator,denominator:String(denom),approx,radical:terms.some(([k])=>k!==1),fraction:denom!==1n};
+   return {numerator,denominator:String(denom),approx,radical:terms.some(([k])=>k!==1),fraction:denom!==1n,terms:[...m]};
  }catch(_){return null;}
 }
 function ceExactHTML(v,mixed){
@@ -3270,8 +3279,8 @@ s = autoCloseUnary(s);
        .replace(/tan\^\(-1\)\(/g,'atan(');
 
   // Ans, π
-  s = s.replace(/Ans/g, String(state.ans))
-       .replace(/π/g,   String(Math.PI));
+  s = s.replace(/Ans/g,'ANS')
+       .replace(/π/g,'PI');
 
   // DMS převody
   s = s.replace(
@@ -3540,6 +3549,8 @@ function tokenize(s){
       }
       t.push({type:'num',value:+num}); i=j; continue;
     }
+    if(s.startsWith('PI',i)){t.push({type:'num',value:Math.PI,cePi:true});i+=2;continue;}
+    if(s.startsWith('ANS',i)){t.push({type:'num',value:state.ans,ceAns:true});i+=3;continue;}
     if(lettr(c)){ let j=i+1, id=c; while(j<s.length&&/[A-Za-z0-9_#]/.test(s[j])) id+=s[j++]; t.push({type:'id',value:id}); i=j; continue; }
     if(c==='('||c===')'||c===','){ t.push({type:c}); i++; continue; }
     if(c==='+'||c==='-'||c==='*'||c==='/'||c==='^'){ t.push({type:'op',op:c}); i++; continue; }
@@ -4069,6 +4080,7 @@ if (state.frac) {
 // Pokud uživatel psal DMS, ukaž DMS (jen v DEG)
 if (hadDMS && state.drg === 'DEG') { state.dmsDisplay = true; }
 
+state.ceAnsTerms=state.ceExact&&Math.abs(state.ceExact.approx-state.ans)<1e-10*Math.max(1,Math.abs(state.ans))?state.ceExact.terms:null;
 state.editAfterResult = false;
 updateResultView();
 
@@ -4099,7 +4111,7 @@ updateExamUI();
 
 setTimeout(() => {
   try {
-    const prevAns = state.ans;  // schovej si starý Ans
+    const prevAns = state.ans; const prevExact=state.ceAnsTerms;  // schovej si starý Ans
 
     // začni s prázdným vstupem
     state.raw = '';
@@ -4117,7 +4129,7 @@ setTimeout(() => {
     ac();         // ac(false) nevymaže Ans
 
     // vrátíme původní Ans, aby nebyl 1/3
-    state.ans = prevAns;
+    state.ans = prevAns; state.ceAnsTerms=prevExact;
   } catch (e) {
     // kdyby se něco pokazilo, tiše to ignorujeme
   }
@@ -4591,7 +4603,7 @@ function endExamScan(){ /* disabled in emulator test */ }
     if(id==='btnDot'&&sh){take(e);insert(String(Math.floor(Math.random()*1000)/1000));return;}
     if(id==='btnDot'&&al){take(e);alpha();note('RanInt – ve vývoji');return;}
     if(id==='btnDMSsym'&&sh){take(e);shift();note('Rozklad na prvočísla – ve vývoji');return;}
-    if(id==='btnEq'&&sh){take(e);shift();evaluate();state.frac=false;updateResultView();return;}
+    if(id==='btnEq'&&sh){take(e);shift();if(!state.resultShown||state.editAfterResult)evaluate();if(state.lastRes){state.frac=false;updateResultView();}return;}
     if(id==='btnMpm'&&!al&&!state.waitingSTO&&!state.waitingRCL&&state.calcMode==='COMP'){take(e);shift();const v=state.resultShown?state.ans:quickEvalToNumber(state.raw);if(Number.isFinite(v)){state.memVars.M=(state.memVars.M||0)+(sh?-v:v);saveVars();state.memory=state.memVars.M;state.memOn=!!state.memory;render();}return;}
     if(sh&&['7','8','9'].includes(t)){take(e);shift();if(t==='9'){show('RESET',[['Data nastavení',()=>{state.drg='DEG';state.fix=state.sci=null;state.norm=1;state.fracPrefMixed=false;saveNorm();saveFixSci();saveFracPref();ac();}],['Paměť',()=>{Object.keys(state.memVars).forEach(k=>state.memVars[k]=0);state.ans=0;saveVars();ac();}],['Vše – ve vývoji',()=>note('Úplný reset bude doplněn')]]);}else note(t==='7'?'Vědecké konstanty – ve vývoji':'Převody jednotek – ve vývoji');return;}
     if(sh&&['×','÷','+','−'].includes(t)){take(e);shift();if(t==='×'||t==='÷'){if(state.resultShown){state.editAfterResult=true;state.raw='Ans';state.cursor=3;}insRaw(t==='×'?'P':'C');}else insert(t==='+'?'Pol(':'Rec(');return;}
