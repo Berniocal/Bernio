@@ -3132,11 +3132,12 @@ function toRPN(tokens){
       out.push(p); prev='post'; continue;
     }
     if(t.type==='('){ ops.push(t); argc.push(1); prev='('; continue; }
-    if(t.type===','){ while(ops.length&&ops[ops.length-1].type!=='(') out.push(ops.pop()); if(argc.length) argc[argc.length-1]++; prev='comma'; continue; }
+    if(t.type===','){ if(prev==='('||prev==='comma'||prev==='op')throw Error('Chybí argument'); while(ops.length&&ops[ops.length-1].type!=='(') out.push(ops.pop()); if(!argc.length)throw Error('Čárka mimo funkci'); argc[argc.length-1]++; prev='comma'; continue; }
     if(t.type===')'){
+      if(prev==='comma'||prev==='op')throw Error('Chybí argument');
       while(ops.length&&ops[ops.length-1].type!=='(') out.push(ops.pop());
       if(!ops.length) throw Error('Chybí "("');
-      ops.pop(); const n=argc.pop()||1;
+      ops.pop(); const n=prev==='('?0:(argc.at(-1)||1); argc.pop();
       if(ops.length&&ops[ops.length-1].type==='func'){ const f=ops.pop(); out.push({type:'func',name:f.name,argc:n}); }
       prev=')'; continue;
     }
@@ -3151,65 +3152,78 @@ function toRPN(tokens){
 function convertAngle(a,source,target){const r=a*(source==='ᴰ'?Math.PI/180:source==='ᴳ'?Math.PI/200:1);return target==='DEG'?r*180/Math.PI:target==='GRAD'?r*200/Math.PI:r;}
 function evalRPN(rpn){
   const st=[];
+  const take=()=>{if(!st.length)throw Error('Chybí operand');return st.pop();};
   const toRad=v=>state.drg==='DEG'?v*Math.PI/180:state.drg==='GRAD'?v*Math.PI/200:v;
   const fromRad=r=>state.drg==='DEG'?r*180/Math.PI:state.drg==='GRAD'?r*200/Math.PI:r;
+const trig=(kind,a)=>{
+    const limit=state.drg==='DEG'?9e9:state.drg==='GRAD'?1e10:157079632.7;
+    if(!Number.isFinite(a)||Math.abs(a)>=limit)return NaN;
+    const quarter=state.drg==='DEG'?90:state.drg==='GRAD'?100:Math.PI/2;
+    const q=a/quarter;
+    if(Number.isInteger(q)&&a===q*quarter){
+      const i=((q%4)+4)%4;
+      return kind==='sin'?[0,1,0,-1][i]:kind==='cos'?[1,0,-1,0][i]:i%2?NaN:0;
+    }
+    const angle=state.drg==='RAD'?a:toRad(a%(4*quarter));
+    return Math[kind](angle);
+  };
 const map={
   // goniometrie – výstup “zacvakneme” na 0/±1 kvůli plovoucí čárce
-  sin:a=>cleanTrig(Math.sin(toRad(a))),
-  cos:a=>cleanTrig(Math.cos(toRad(a))),
-  tan:a=>Math.abs(Math.cos(toRad(a)))<1e-14?NaN:cleanTrig(Math.tan(toRad(a))),
+  sin:a=>trig('sin',a),
+  cos:a=>trig('cos',a),
+  tan:a=>trig('tan',a),
 
   // inverzní – vstup zacvaknout do [-1,1]; výsledek podle DRG
-  asin:a=>fromRad(Math.asin(clampUnit(a))),
-  acos:a=>fromRad(Math.acos(clampUnit(a))),
+  asin:a=>fromRad(Math.asin(a)),
+  acos:a=>fromRad(Math.acos(a)),
   atan:a=>fromRad(Math.atan(a)),
 
   // hyperbolické – volitelné zacvaknutí (tanh ~ ±1, sinh ~ 0)
-  sinh:a=>cleanTrig(Math.sinh(a)),
-  cosh:a=>cleanTrig(Math.cosh(a)),
-  tanh:a=>cleanTrig(Math.tanh(a)),
+  sinh:a=>Math.abs(a)<=230.2585092?Math.sinh(a):NaN,
+  cosh:a=>Math.abs(a)<=230.2585092?Math.cosh(a):NaN,
+  tanh:a=>Math.tanh(a),
 
-  asinh:a=>Math.asinh(a), acosh:a=>Math.acosh(a), atanh:a=>Math.atanh(a),
+  asinh:a=>Math.abs(a)<=4.999999999e99?Math.asinh(a):NaN, acosh:a=>a<=4.999999999e99?Math.acosh(a):NaN, atanh:a=>Math.abs(a)<=0.9999999999?Math.atanh(a):NaN,
 
   log:a=>Math.log10(a), ln:a=>Math.log(a), exp:a=>Math.exp(a),
   sqrt:a=>Math.sqrt(a), cbrt:a=>Math.cbrt(a), root:(y,x)=>y===0?NaN:x<0&&Number.isInteger(y)&&Math.abs(y%2)===1?-Math.pow(-x,1/y):x**(1/y),
   abs:a=>Math.abs(a), ceil:a=>Math.ceil(a), floor:a=>Math.floor(a), inv:a=>1/a,
   pow10:a=>10**a, pow:(a,b)=>a**b, nCr:(n,r)=>comb(n,r), nPr:(n,r)=>perm(n,r),
   gcd:(a,b)=>gcd(a,b), lcm:(a,b)=>lcm(a,b), mod:(a,b)=>mod(a,b),
-  'RAN#':()=>Math.random(), Rnd:a=>state.fix!=null?Number(a.toFixed(state.fix)):Number(a.toPrecision(state.sci==null?10:state.sci||10)),
+  'RAN#':()=>Math.floor(Math.random()*1000)/1000, Rnd:a=>state.fix!=null?Number(a.toFixed(state.fix)):Number(a.toPrecision(state.sci==null?10:state.sci||10)),
 
   Pol:(x,y)=>({t:'pair',a:Math.hypot(x,y),b:fromRad(Math.atan2(y,x))}),
-  Rec:(r,th)=>{const rad=toRad(th);return{t:'pair',a:r*Math.cos(rad),b:r*Math.sin(rad)};},
+  Rec:(r,th)=>{if(r<0)return NaN;return{t:'pair',a:r*trig('cos',th),b:r*trig('sin',th)};},
 
   DMS:a=>({t:'dms',v:a}),
   fact:a=>fact(a)
 };
 
   for(const t of rpn){
-    if(t.type==='num'){ st.push(t.value); continue; }
+    if(t.type==='num'){ if(!Number.isFinite(t.value)||Math.abs(t.value)>=1e100)throw Error('Math Error');st.push(t.value); continue; }
     if(t.type==='op'){
-      if(t.op==='unary-'){ st.push(-st.pop()); continue; }
-      if('ᴰᴿᴳ'.includes(t.op)){const a=st.pop();st.push(convertAngle(a,t.op,state.drg));continue;}
-      if(/^stat223[123]$/.test(t.op)){st.push(statValue(t.op.slice(4),st.pop()));continue;}
-      if(t.op==='square'||t.op==='cube'||t.op==='reciprocal'){const a=st.pop();st.push(t.op==='square'?a*a:t.op==='cube'?a*a*a:1/a);continue;}
-      if(t.op==='!'){ st.push(fact(st.pop())); continue; }
-      if(t.op==='%post'){ st.push(st.pop()/100); continue; }
-      const b=st.pop(), a=st.pop();
+      if(t.op==='unary-'){ st.push(-take()); continue; }
+      if('ᴰᴿᴳ'.includes(t.op)){const a=take();st.push(convertAngle(a,t.op,state.drg));continue;}
+      if(/^stat223[123]$/.test(t.op)){st.push(statValue(t.op.slice(4),take()));continue;}
+      if(t.op==='square'||t.op==='cube'||t.op==='reciprocal'){const a=take();st.push(t.op==='square'?a*a:t.op==='cube'?a*a*a:1/a);continue;}
+      if(t.op==='!'){ st.push(fact(take())); continue; }
+      if(t.op==='%post'){ st.push(take()/100); continue; }
+      const b=take(), a=take();
       st.push(t.op==='+'?a+b:t.op==='-'?a-b:(t.op==='*'||t.op==='implicit')?a*b:t.op==='/'?a/b:t.op==='^'?a**b:mod(a,b));
       continue;
     }
-    if(t.type==='func'){ const args=[]; for(let i=0;i<t.argc;i++) args.unshift(st.pop()); st.push(map[t.name](...args)); continue; }
+    if(t.type==='func'){ const fn=Object.prototype.hasOwnProperty.call(map,t.name)?map[t.name]:null;if(!fn||t.argc!==fn.length)throw Error('Chybný počet argumentů');const args=[]; for(let i=0;i<t.argc;i++) args.unshift(take()); st.push(fn(...args)); continue; }
   }
-  if(st.length!==1) throw Error('Chybný výraz'); return st[0];
+  if(st.length!==1) throw Error('Chybný výraz'); const v=st[0];if(typeof v==='number'){if(!Number.isFinite(v)||Math.abs(v)>=1e100)throw Error('Math Error');return Math.abs(v)<1e-99?0:v;}if(v&&v.t==='pair'&&[v.a,v.b].some(n=>!Number.isFinite(n)||Math.abs(n)>=1e100))throw Error('Math Error');return v;
 }
 
 /* pomocné */
 function fact(n){ if(!Number.isInteger(n)||n<0) return NaN; if(n>69) return Infinity; let r=1; for(let i=2;i<=n;i++) r*=i; return r; }
-function gcd(a,b){ a=Math.trunc(Math.abs(a)); b=Math.trunc(Math.abs(b)); if(a===0)return b; if(b===0)return a; while(b){ const t=b; b=a%b; a=t; } return a; }
+function gcd(a,b){ if(!Number.isFinite(a)||!Number.isFinite(b))return NaN; a=Math.trunc(Math.abs(a)); b=Math.trunc(Math.abs(b)); if(a===0)return b; if(b===0)return a; while(b){ const t=b; b=a%b; a=t; } return a; }
 function lcm(a,b){ a=Math.trunc(a); b=Math.trunc(b); return a&&b?Math.abs(a*b)/gcd(a,b):0; }
 function mod(a,b){ if(b===0) return NaN; return a-b*Math.floor(a/b); }
-function comb(n,r){ if(!Number.isSafeInteger(n)||!Number.isSafeInteger(r)||r<0||n<0||r>n) return NaN; r=Math.min(r,n-r); let num=1,den=1; for(let i=1;i<=r;i++){ num*=n-r+i; den*=i; } return num/den; }
-function perm(n,r){ if(!Number.isSafeInteger(n)||!Number.isSafeInteger(r)||r<0||n<0||r>n) return NaN; let p=1; for(let i=0;i<r;i++) p*=(n-i); return p; }
+function comb(n,r){ if(!Number.isSafeInteger(n)||!Number.isSafeInteger(r)||r<0||n<0||n>=1e10||r>n)return NaN;r=Math.min(r,n-r);let p=1;for(let i=1;i<=r;i++){p*=((n-r+i)/i);if(p>=1e100)return Infinity;}return p<Number.MAX_SAFE_INTEGER?Math.round(p):p; }
+function perm(n,r){ if(!Number.isSafeInteger(n)||!Number.isSafeInteger(r)||r<0||n<0||n>=1e10||r>n)return NaN;let p=1;for(let i=0;i<r;i++){p*=n-i;if(p>=1e100)return Infinity;}return p; }
 function roundSig(x,n=12){ if(!isFinite(x)) return x; if(x===0) return 0; const d=Math.ceil(Math.log10(Math.abs(x))); const p=n-d; const m=10**p; return Math.round(x*m)/m; }
 function stripZeros(s){ return s.replace(/(\.\d*?[1-9])0+$/,'$1').replace(/\.0+$/,'').replace(/^-0$/,'0'); }
 function clampUnit(x, eps=1e-12){
