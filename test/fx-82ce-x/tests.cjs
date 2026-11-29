@@ -70,4 +70,22 @@ for(const a of [[1,46,1,45],[1,31,1,30],[1,5,0,45],[5,1,1,45]])check('invalid ta
 check('undefined table value',()=>assert.ok(Number.isNaN(refs.ceTableEval('1/X',0))));
 check('implicit multiplication and preservation of X',()=>{state.memVars.X=17;assert.equal(refs.ceTableEval('2X+1',2),5);assert.equal(state.memVars.X,17);});
 
+
+calc('6÷2(1+2)',1,'1','1');
+calc('6÷2×(1+2)',9,'9','1');
+calc('2÷2π',1/Math.PI);
+calc('4×sin(30)×(30+10×3',120,'120','1');
+calc('3ʟ1ʟ2+5ʟ3ʟ2',10,'10','1');
+calc('RanInt(3,3',3);
+const editor=new Function('state',code+'\nreturn {ceAtomSpan,ceExactHTML,ceExactRPN,normalizeInput,tokenize,toRPN,substituteVars};')(state);
+check('INS following template span',()=>assert.deepEqual(editor.ceAtomSpan('1+«7¦6»',2,1),[2,7]));
+check('fraction numerator before cursor',()=>assert.deepEqual(editor.ceAtomSpan('1+27',4,-1),[2,4]));
+check('line fraction output',()=>{state.ceLine=true;assert.equal(editor.ceExactHTML(run('4ʟ5+2ʟ3').exact,false),'22┘15');state.ceLine=false;});
+check('line mixed fraction output',()=>{state.ceLine=true;assert.equal(editor.ceExactHTML(run('3ʟ2').exact,true),'1┘1┘2');state.ceLine=false;});
+const multiCode=html.slice(html.indexOf('function ceMultiNext'),html.indexOf('function evaluate(){'));
+const multi=new Function(multiCode+'\nreturn ceMultiNext;')();
+check('multiple expressions, Disp and final result',()=>{let m=multi('3+3:3×3',null,false,false);assert.equal(run(m.raw).numeric,6);assert.equal(m.current.index,0);m=multi(m.raw,m.current,true,false);assert.equal(run(m.raw).numeric,9);assert.equal(m.current.index,1);assert.ok(multi(m.raw,m.current,true,false).done);});
+check('new line separates expressions',()=>{let m=multi('1+2\n3+4',null,false,false);assert.equal(m.raw,'1+2');m=multi(m.raw,m.current,true,false);assert.equal(m.raw,'3+4');});
+check('UNDO repeats last undone operation',()=>{const st={raw:'1',cursor:1};const ok=new Function('state','render',history+'\nceRemember();state.raw="12";state.cursor=2;ceUndoEdit();const a=state.raw==="1";ceUndoEdit();return a&&state.raw==="12";')(st,()=>{});assert.ok(ok);});
+
 console.log(passed+' regression checks passed; no browser test performed.');
