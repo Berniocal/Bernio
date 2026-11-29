@@ -15,7 +15,7 @@ const prep=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const changes=r=>Number(r?.meta?.changes||0);
 const SCHEMA=[
  "CREATE TABLE IF NOT EXISTS private3_codes (day TEXT NOT NULL,code TEXT NOT NULL,PRIMARY KEY(day,code))",
- "CREATE TABLE IF NOT EXISTS private3_rooms (day TEXT NOT NULL,code TEXT NOT NULL,created INTEGER NOT NULL,from_ts INTEGER NOT NULL,to_ts INTEGER NOT NULL,expires INTEGER NOT NULL,owner_hash TEXT NOT NULL,view_hash TEXT NOT NULL,join_hash TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(day,code))",
+ "CREATE TABLE IF NOT EXISTS private3_rooms (day TEXT NOT NULL,code TEXT NOT NULL,created INTEGER NOT NULL,from_ts INTEGER NOT NULL,to_ts INTEGER NOT NULL,expires INTEGER NOT NULL,owner_hash TEXT NOT NULL,view_hash TEXT NOT NULL,join_hash TEXT NOT NULL,share_key TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(day,code))",
  "CREATE TABLE IF NOT EXISTS private3_aliases (day TEXT NOT NULL,code TEXT NOT NULL,alias TEXT NOT NULL,PRIMARY KEY(day,code,alias))",
  "CREATE TABLE IF NOT EXISTS private3_participants (pid TEXT PRIMARY KEY,day TEXT NOT NULL,code TEXT NOT NULL,alias TEXT NOT NULL,since_ts INTEGER NOT NULL,last_seen INTEGER NOT NULL,visible INTEGER NOT NULL DEFAULT 1,online INTEGER NOT NULL DEFAULT 1,locked INTEGER NOT NULL DEFAULT 0,violations INTEGER NOT NULL DEFAULT 0,last_reason TEXT,UNIQUE(day,code,alias))",
  "CREATE INDEX IF NOT EXISTS private3_part_room ON private3_participants(day,code)",
@@ -50,15 +50,15 @@ export default {
     const b=await req.json().catch(()=>({})),code=b.code,day=b.day,from=b.fromTs,to=b.toTs;
     if(!validCode(code)||day!==today||b.type!=="START"||!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||to<=t||from<t-60||to<=from||to-from>300||dayCZ(from*1000)!==day||dayCZ(to*1000)!==day)return bad("Invalid START window (today, max 5 min)");
     const minutes=b.examMinutes;
-    if(!Number.isInteger(minutes)||minutes<1||minutes>MAX_MINUTES)return bad("Invalid exam duration (1–180 min)");
+    if(!Number.isInteger(minutes)||minutes<1||minutes>MAX_MINUTES||dayCZ((to+minutes*60)*1000)!==day)return bad("Invalid exam duration (1–180 min, same day)");
     const aliases=b.aliases;
     if(!Array.isArray(aliases)||aliases.length<1||aliases.length>99||aliases.some(x=>!validAlias(x))||new Set(aliases).size!==aliases.length)return bad("Invalid assigned student codes");
-    const {ownerToken,viewToken,joinToken}=b;
-    if(![ownerToken,viewToken,joinToken].every(validToken)||new Set([ownerToken,viewToken,joinToken]).size!==3)return bad("Invalid room keys");
+    const {ownerToken,viewToken,joinToken,shareKey}=b;
+    if(![ownerToken,viewToken,joinToken,shareKey].every(validToken)||new Set([ownerToken,viewToken,joinToken,shareKey]).size!==4)return bad("Invalid room keys");
     const [ownerHash,viewHash,joinHash]=await Promise.all([ownerToken,viewToken,joinToken].map(hash));
     await initialize(db);
     try{
-     const statements=[prep(db,"INSERT INTO private3_codes(day,code) VALUES (?,?)",day,code),prep(db,"INSERT INTO private3_rooms(day,code,created,from_ts,to_ts,expires,owner_hash,view_hash,join_hash) VALUES (?,?,?,?,?,?,?,?,?)",day,code,t,from,to,to+minutes*60,ownerHash,viewHash,joinHash)];
+     const statements=[prep(db,"INSERT INTO private3_codes(day,code) VALUES (?,?)",day,code),prep(db,"INSERT INTO private3_rooms(day,code,created,from_ts,to_ts,expires,owner_hash,view_hash,join_hash,share_key) VALUES (?,?,?,?,?,?,?,?,?,?)",day,code,t,from,to,to+minutes*60,ownerHash,viewHash,joinHash,shareKey)];
      // 33 aliases per statement keeps D1 bound params <= 100.
      for(let i=0;i<aliases.length;i+=33){const chunk=aliases.slice(i,i+33);statements.push(prep(db,"INSERT INTO private3_aliases(day,code,alias) VALUES "+chunk.map(()=>"(?,?,?)").join(","),...chunk.flatMap(a=>[day,code,a])));}
      await db.batch(statements);
@@ -98,11 +98,11 @@ export default {
     const code=path.split("/").pop();if(!validCode(code))return bad("Bad code");
     const token=bearer(req);if(!token)return bad("Room key required",401);
     const keyHash=await hash(token);
-    const room=await prep(db,"SELECT expires FROM private3_rooms WHERE day=? AND code=? AND expires>? AND (owner_hash=? OR view_hash=?)",today,code,t,keyHash,keyHash).first();
+    const room=await prep(db,"SELECT expires,share_key FROM private3_rooms WHERE day=? AND code=? AND expires>? AND (owner_hash=? OR view_hash=?)",today,code,t,keyHash,keyHash).first();
     if(!room)return bad("Room closed or not found",404);
     const {results}=await prep(db,`SELECT p.alias,p.since_ts,p.last_seen,p.visible,p.online,p.locked,p.violations,p.last_reason FROM private3_participants p JOIN private3_rooms r ON p.day=r.day AND p.code=r.code
      WHERE p.day=? AND p.code=? AND r.expires>? ORDER BY p.since_ts`,today,code,t).all();
-    return json({ok:true,code,day:today,now:t,expires:room.expires,participants:results.map(p=>({name:p.alias,since:p.since_ts,lastSeen:p.last_seen,visible:!!p.visible,online:!!p.online,locked:!!p.locked,violations:p.violations,lastReason:p.last_reason}))});
+    return json({ok:true,code,day:today,now:t,expires:room.expires,shareKey:room.share_key,participants:results.map(p=>({name:p.alias,since:p.since_ts,lastSeen:p.last_seen,visible:!!p.visible,online:!!p.online,locked:!!p.locked,violations:p.violations,lastReason:p.last_reason}))});
    }
    if(path==="/api/close"&&method==="POST"){
     const b=await req.json().catch(()=>({}));if(!validCode(b.code)||b.day!==today)return bad("Bad room");
