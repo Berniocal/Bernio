@@ -49,7 +49,7 @@ Další akceptační testy v uživatelském rozhraní: zadat zlomek pomocí tla�
 
 ## Vývojový deník – pokračování 29. 11. 2026
 
-**Stav: implementační průchod 2–9, nikoli hotová emulace.** Původní aplikace se nemění. Každý krok je samostatný commit.
+**Stav: implementační průchod 2–10, nikoli hotová emulace.** Původní aplikace se nemění. Každý krok je samostatný commit.
 
 | Etapa | Stav | Commit / testy |
 |---|---|---|
@@ -62,7 +62,7 @@ Další akceptační testy v uživatelském rozhraní: zadat zlomek pomocí tla�
 | 7. CONST/CONV | 47 konstant CODATA 2014, 38 převodů, kategorie a klávesy dle návodu; hodnoty a ovládání porovnat s přístrojem | a332d09 – 73 kontrol |
 | 8. Statistika | editor, četnosti, 7 typů regrese, výsledky a odhady; kontrola UI zbývá | d591023, 4459cba – 30 kontrol jádra |
 | 9. Tabulka hodnot | f(x), g(x), rozsah, krok, editace x, limit 45/30; kontrola UI zbývá | 4343761 – 15 kontrol jádra |
-| 10. PWA a QR | vlastní manifest, cache a kompatibilní QR | čeká |
+| 10. PWA a QR | samostatné offline soubory připraveny, opt-in aktivace; QR kompatibilní s Casio chybí | b34d0cd – 14 simulovaných SW kontrol |
 | 11. Porovnání s kalkulátorem | test v prohlížeči, Android, fyzické zařízení | čeká |
 
 ### Regresní testy
@@ -91,3 +91,31 @@ Soubor `tests.cjs` umožňuje opakovat testy výpočetního jádra příkazem `n
 4. Porovnat se skutečnou fx-82CE X, ověřit mobilní dotykové ovládání a případně teprve poté přidat do rozcestníku.
 
 Zdroje: https://dwn.alza.cz/manual/137218 (str. 15–19, 25); https://zenodo.org/records/22826/files/CODATA_Recommended_Values_for_Fundamental_Physical_Constants_2014.pdf ; https://www.nist.gov/pml/special-publication-811/nist-guide-si-appendix-b-conversion-factors/nist-guide-si-appendix-b8 .
+
+## Vývojový deník – etapa 10: ovládání a offline prototyp
+
+Zdroj: český návod https://dwn.alza.cz/manual/137218, str. 5–10 (formáty, priorita, INS/UNDO, více výrazů, nastavení), https://wes.casio.com/manual/cs/fx82cex/.
+
+| Bod | Výsledek | Commit |
+|---|---|---|
+| 10a Matematické šablony | převzetí již zadaného čitatele, INS obalení následujícího argumentu, SHIFT šipky, UNDO/REDO; priorita implicitního násobení, dovření koncových závorek; odstraněn zahřívací výpočet v historii | aa1bda1 – 10 kontrol |
+| 10b Řádkové režimy | 4 formáty vstupu/výstupu, lineární zlomky, malé písmo, dvojtečka/nový řádek a sekvenční =, indikátory | 58019e5 – 8 kontrol |
+| 10c SETUP | stránkování po čtyřech položkách, Kontrast přes poslední stránku (SHIFT MENU ▲ 3), Fix/Sci/Norm, RESET =/AC; kontrast zachován při resetu | e2a72c4 |
+| 10d Offline | vlastní manifest, SVG ikony a SW omezený na testovací scope; registrace pouze na URL ?offline=1, bez mazání produkční cache | b34d0cd – 14 simulovaných kontrol |
+| Regrese | tests.cjs rozšířen: 133/133 kontrol prošlo v JS prostředí s náhradou Node fs/path/assert | f98201c |
+| Test skutečného mobilního UI | browser-smoke.cjs připraven pro Playwright (10 testů + volitelný offline test), zatím nespuštěn – přímá síťová dostupnost webu i raw souboru z pracovního prostředí selhala | 80fc52d |
+
+### Spuštění a kontrola
+
+- Běžná testovací stránka: https://bernio.cz/Bernio/test/fx-82ce-x/
+- Výslovný offline prototyp: https://bernio.cz/Bernio/test/fx-82ce-x/?offline=1. Po první úspěšné registraci ověřit reload bez sítě; registrace zůstane v tomto scope, dokud není odstraněna v nastavení webu/prohlížeče.
+- Lokálně v testovacím prostředí: `node tests.cjs`. Pro reálný browser test nainstalovat Playwright, spustit HTTP server v kořeni repozitáře a pak z této složky `node browser-smoke.cjs http://localhost:8000/test/fx-82ce-x/`. Přepínač `--offline` rozšíří kontrolu o odpojení sítě.
+- Simulace SW prověřila 4 precache položky, síťové a offline načtení, nedotčené produkční cache a ignorování cizího originu, sousední složky, neznámé cesty a POST. Nejde o potvrzení skutečné instalace PWA v prohlížeči.
+
+### Aktuální zbývající úkoly (mají přednost před staršími seznamy)
+
+- [ ] Spustit browser-smoke.cjs v reálném prohlížeči, opravit zjištěné chyby a otestovat na Androidu. Ověřit konkrétní nasazení na bernio.cz. Poté potvrdit offline cache a instalovatelnost; případně doplnit PNG ikony pro iOS a další prohlížeče.
+- [ ] Dokončit QR (SHIFT OPTN): ověřit a implementovat skutečný datový formát a kompatibilitu s Casio službou, ne náhradní QR s pouhým textem. Nastavení verze 3/11 již existuje, samotné generování zatím ne.
+- [ ] Porovnat všechny klávesové sekvence na fyzickém fx-82CE X, zejména INS u složitějšího argumentu, lineární šablony log/root, víceřádkový režim, chybové stavy a přesné limity, ALT/SHIFT, menu statistiky a návraty AC. Výpočetní jádro má stále omezenou přesnou symbolickou podporu (např. obecné mocniny π a složitější odmocniny).
+- [ ] Dokončit lokalizaci menu pro další jazyky a doladit vzhled displeje a ikon. Doplnit porovnávací testy všech konstant a převodů proti přístroji.
+- [ ] Přidat kalkulačku do hlavního rozcestníku až po potvrzení shody a uživatelském ověření.
