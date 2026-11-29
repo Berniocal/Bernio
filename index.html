@@ -361,7 +361,7 @@ body.exam-on .calc{
       <button class="key fn" data-ins="(" id="btnParL"><span class="main">(</span></button>
       <button class="key fn" data-ins=")" id="btnParR"><span class="legend alpha">X</span><span class="main">)</span></button>
       <button class="key fn" data-ins="," id="btnComma"><span class="legend">;</span><span class="legend alpha">Y</span><span class="main">,</span></button>
-     <button class="key fn" id="btnMpm"><span class="legend">CL</span><span class="legend alpha">M</span><span class="main">M+</span></button>
+     <button class="key fn" id="btnMpm"><span class="legend">M−</span><span class="legend alpha">M</span><span class="main">M+</span></button>
 
     </div>
 
@@ -750,7 +750,7 @@ function handleMenuChoice(digit){
       saveDecSep();
     };
     const clearStatMem = ()=>{
-      state.statX=[]; state.statY=[];
+      state.statX=[]; state.statY=[];state.statLastEntry=null;
       state.sdBrowsePos=null;
       state.exprPrefix='';
       state.pendingStat=null;
@@ -1399,7 +1399,8 @@ let state={
 calcMode:'COMP',      // 'COMP' | 'SD' | 'REG'
 regType:'Lin',        // 'Lin'|'Log'|'Exp'|'Pwr'|'Inv'|'Quad'
 statX:[],             // SD: x-data; REG: x-data
-statY:[]              // REG: y-data (stejně dlouhé jako statX)
+statY:[],             // REG: y-data (stejně dlouhé jako statX)
+statLastEntry:null
 ,
   // SD prohlížení přes ▲/▼ na D-padu (pozice v cyklu x1,f1,x2,f2,...)
   sdBrowsePos:null,
@@ -2288,11 +2289,11 @@ onPD(qs('#btnMpm'), ()=>{
   if (!state.shift && !state.alpha && (state.calcMode === 'SD' || state.calcMode === 'REG')) {
     try{
       const raw = (state.raw||'').trim();
-      const v = raw ? quickEvalToNumber(raw) : state.ans;
+      const v = raw ? quickEvalToNumber(raw) : state.statLastEntry?.mode==='SD'?state.statLastEntry.x:NaN;
       if (!Number.isFinite(v)) throw new Error('bad');
 
       if (state.calcMode === 'SD') {
-        state.statX.push(+v);
+        state.statX.push(+v);state.statLastEntry={mode:'SD',x:v};
         state.sdBrowsePos = null;
         state.raw=''; state.cursor=0;
         state.exprPrefix='n=';
@@ -2306,6 +2307,7 @@ onPD(qs('#btnMpm'), ()=>{
 
       // REG: očekává x,y ve tvaru "x,y"
       let x=NaN,y=NaN;
+      if(!raw&&state.statLastEntry?.mode==='REG'){x=state.statLastEntry.x;y=state.statLastEntry.y;}
       if (raw.includes(',')) {
         const parts = raw.split(',');
         if (parts.length>=2){
@@ -2316,7 +2318,7 @@ onPD(qs('#btnMpm'), ()=>{
       if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('bad');
 
       state.statX.push(+x);
-      state.statY.push(+y);
+      state.statY.push(+y);state.statLastEntry={mode:'REG',x,y};
       state.sdBrowsePos = null;
 
       state.raw=''; state.cursor=0;
@@ -2340,15 +2342,17 @@ onPD(qs('#btnMpm'), ()=>{
   if (state.shift){
     state.shift = false;
     if (state.calcMode === 'SD' || state.calcMode === 'REG') {
-      statClear();
-      state.resultStr=''; state.resultShown=false;
-      render();
-      return;
+      const raw=state.raw.trim(),last=state.statLastEntry;
+      let index=-1;
+      if(state.calcMode==='SD'&&state.sdBrowsePos!=null&&!raw)index=Math.floor(state.sdBrowsePos/2);
+      else if(state.calcMode==='SD'){const x=raw?quickEvalToNumber(raw):last?.mode==='SD'?last.x:NaN;index=state.statX.lastIndexOf(x);}
+      else{const [a,b]=raw.split(',');const x=raw?quickEvalToNumber(a):last?.x,y=raw?quickEvalToNumber(b||''):last?.y;for(let i=state.statX.length-1;i>=0;i--)if(state.statX[i]===x&&state.statY[i]===y){index=i;break;}}
+      if(index<0||index>=state.statX.length){state.lastRes=null;state.resultStr='Error';state.resultShown=true;render();return;}
+      state.statX.splice(index,1);if(state.calcMode==='REG')state.statY.splice(index,1);
+      state.statLastEntry=null;state.sdBrowsePos=null;state.raw='';state.cursor=0;
+      state.exprPrefix='n=';state.ans=state.statX.length;state.lastRes={type:'num',v:state.ans};updateResultView();return;
     }
-    state.memVars.M=0;saveVars();
-    state.resultStr=''; state.resultShown=false;
-    render();
-    return;
+    addIndependentMemory(-1);return;
   }
 
   // ALPHA / STO / RCL select M; unmodified M+ accumulates a value.
@@ -2453,15 +2457,15 @@ function splitLastSimpleAB(raw){
 }
 
 // rychlé vyhodnocení libovolného kousku výrazu (vrací číslo nebo NaN)
-function addIndependentMemory(){
+function addIndependentMemory(sign=1){
  const v=state.resultShown&&!state.editAfterResult&&state.lastRes?.type==='num'?state.lastRes.v:
    state.raw.trim()?quickEvalToNumber(state.raw):state.ans;
- const next=(Number(state.memVars.M)||0)+v;
+ const next=(Number(state.memVars.M)||0)+sign*v;
  if(!Number.isFinite(v)||!Number.isFinite(next)||Math.abs(next)>=1e100){state.lastRes=null;state.resultShown=true;state.resultStr='Error';render();return false;}
  state.memVars.M=next;saveVars();state.ans=v;state.lastRes={type:'num',v};
  state.editAfterResult=false;state.repeat=null;state.percentSuffix='';updateResultView();return true;
 }
-function clearAllMemory(){for(const k of Object.keys(state.memVars))state.memVars[k]=0;saveVars();state.memory=0;state.memOn=false;state.statX=[];state.statY=[];state.sdBrowsePos=null;}
+function clearAllMemory(){for(const k of Object.keys(state.memVars))state.memVars[k]=0;saveVars();state.memory=0;state.memOn=false;state.statX=[];state.statY=[];state.statLastEntry=null;state.sdBrowsePos=null;}
 function quickEvalToNumber(expr){
   try{
     const norm = normalizeInput(expr);
@@ -2736,7 +2740,7 @@ function prettyOp(op){ return op==='+'?'+': op==='-'?'−': op==='*'?'×': op===
 
 
 function statClear(){
-  state.statX = [];
+  state.statLastEntry=null;state.statX = [];
   state.statY = [];
   state.sdBrowsePos = null;
 }
