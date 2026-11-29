@@ -1872,16 +1872,16 @@ function stopExamColorCycle(){
 }
 
 
-const ceHistory=[],ceUndo=[];
+const ceHistory=[],ceUndo=[];let ceRedo=null,ceWrapNext=false;
 let ceHistoryPos=-1,ceOverwrite=false;
 const ceSnapshot=()=>({raw:state.raw,cursor:state.cursor,resultShown:state.resultShown,resultStr:state.resultStr,lastRes:state.lastRes,ceExact:state.ceExact,ans:state.ans,ceAnsTerms:state.ceAnsTerms,editAfterResult:state.editAfterResult,frac:state.frac,fracMixed:state.fracMixed,dmsDisplay:state.dmsDisplay,eng:state.eng,ceEngExp:state.ceEngExp,ceFactor:state.ceFactor});
 function ceRemember(){
  const snap=ceSnapshot(),old=ceUndo[ceUndo.length-1];
  if(old&&old.raw===snap.raw&&old.cursor===snap.cursor&&old.resultShown===snap.resultShown)return;
- ceUndo.push(snap);if(ceUndo.length>100)ceUndo.shift();ceHistoryPos=-1;
+ ceRedo=null;ceUndo.push(snap);if(ceUndo.length>100)ceUndo.shift();ceHistoryPos=-1;
 }
-function ceRestore(snap){Object.assign(state,snap);state.shift=false;state.alpha=false;state.repeat=null;state.modeStage=0;render();}
-function ceUndoEdit(){const snap=ceUndo.pop();if(snap)ceRestore(snap);}
+function ceRestore(snap){ceWrapNext=false;Object.assign(state,snap);state.shift=false;state.alpha=false;state.repeat=null;state.modeStage=0;render();}
+function ceUndoEdit(){if(ceRedo){const snap=ceRedo;ceRedo=null;ceUndo.push(ceSnapshot());ceRestore(snap);return;}const snap=ceUndo.pop();if(snap){ceRedo=ceSnapshot();ceRestore(snap);}}
 function ceSaveHistory(){
  if(state.calcMode!=='COMP'||!state.raw||!state.lastRes)return;
  const snap=ceSnapshot();const old=ceHistory[ceHistory.length-1];
@@ -1908,6 +1908,7 @@ function clearForNewEntry(){
   }
 }
 function insRaw(txt){ clearForNewEntry();
+ ceWrapNext=false;
  const next=state.raw[state.cursor];
  const protectedChar=next&&(CE_TEMPLATES[next]||next==='¦'||Object.values(CE_TEMPLATES).some(t=>t[0]===next));
  const skip=ceOverwrite&&txt.length===1&&next&&!protectedChar?1:0;
@@ -2188,8 +2189,8 @@ function __trackACTap(){
 }
 
 function ac(hard=false){
-  state.ceFactor=false;state.shift=false;state.alpha=false;state.modeStage=0;state.waitingSTO=false;state.waitingRCL=false;state.eng=false;state.ceEngExp=null;state.dmsDisplay=false;state.frac=false;ceOverwrite=false;ceHistoryPos=-1;
-  if(hard){ceHistory.length=0;ceUndo.length=0;}
+  ceWrapNext=false;state.ceFactor=false;state.shift=false;state.alpha=false;state.modeStage=0;state.waitingSTO=false;state.waitingRCL=false;state.eng=false;state.ceEngExp=null;state.dmsDisplay=false;state.frac=false;ceOverwrite=false;ceHistoryPos=-1;
+  if(hard){ceHistory.length=0;ceUndo.length=0;ceRedo=null;}
   // V testovací variantě se školní QR režim neaktivuje.
   state.raw=''; state.cursor=0; if(hard){ state.ans=0; state.ceAnsTerms=null; }
   state.resultShown=false; state.resultStr=''; state.lastRes=null;
@@ -2707,7 +2708,7 @@ function handleAlphaVar(L){
     state.alpha = false;
 
     // vyhodnoť aktuální výraz na číslo (NaN při chybě)
-    const val = quickEvalToNumber(state.raw);
+    const val = state.resultShown&&state.lastRes?.type==='num'?state.lastRes.v:quickEvalToNumber(state.raw);
 
     if (!isFinite(val)) {
       // chyba → ukaž Error a nic neukládej
@@ -2718,7 +2719,7 @@ function handleAlphaVar(L){
     }
 
     // ulož a perzistuj
-    state.memVars[L] = +val;
+    state.memVars[L] = +val;state.ans=+val;state.ceAnsTerms=null;state.ceExact=null;state.frac=false;
     saveVars();
 
     // zobraz "vstup → L" a číslo ve výsledku
@@ -3243,16 +3244,38 @@ function ceStructuredHTML(raw,cursor){
    if(cursor===end&&ranges.some(f=>f.end===end-1))out+=caret;return out;
  }return walk(0,raw.length);
 }
+
+function ceAtomSpan(raw,p,dir){
+ const ranges=ceFracRanges(raw);
+ if(dir>0){
+   const f=ranges.find(r=>r.start===p);if(f)return [p,f.end+1];
+   const num=raw.slice(p).match(/^(?:Ans|[A-FXYMπ]|(?:\d+(?:\.\d*)?|\.\d+)(?:E[+−-]?\d+)?)/);if(num)return[p,p+num[0].length];
+   if(ceConstIndex(raw[p]||'')>=0)return[p,p+1];
+   const func=raw.slice(p).match(/^(?:[A-Za-z#]+)?\(/);
+   if(func){let d=1;for(let i=p+func[0].length;i<raw.length;i++){if(raw[i]==='(')d++;if(raw[i]===')'&&!--d)return[p,i+1];}}
+   return null;
+ }
+ const f=ranges.find(r=>r.end+1===p);if(f)return[f.start,p];
+ if(raw[p-1]===')'){let d=1;for(let i=p-2;i>=0;i--){if(raw[i]===')')d++;if(raw[i]==='('&&!--d){let a=i;while(a>0&&/[a-zA-Z#]/.test(raw[a-1]))a--;return[a,p];}}}
+ const num=raw.slice(0,p).match(/(?:Ans|[A-FXYMπ]|(?:\d+(?:\.\d*)?|\.\d+)(?:E[+−-]?\d+)?)$/);if(num)return[p-num[0].length,p];
+ if(ceConstIndex(raw[p-1]||'')>=0)return[p-1,p];
+ return null;
+}
 function ceInsertTemplate(kind,postfix=false){
  if(postfix&&state.resultShown&&!state.editAfterResult){state.editAfterResult=true;state.raw='Ans';state.cursor=3;}
  else clearForNewEntry();
  const [end,count]=CE_TEMPLATES[kind],p=state.cursor;
- state.raw=state.raw.slice(0,p)+kind+'¦'.repeat(count-1)+end+state.raw.slice(p);
- state.cursor=p+1;state.shift=false;state.alpha=false;render();
+ const wrap=ceWrapNext&&!state.ceLine?ceAtomSpan(state.raw,p,1):null;ceWrapNext=false;
+ const prev=kind==='«'&&!wrap?ceAtomSpan(state.raw,p,-1):null;
+ if(prev){const [a,b]=prev;const num=state.raw.slice(a,b);state.raw=state.raw.slice(0,a)+kind+num+'¦'+end+state.raw.slice(b);state.cursor=a+num.length+2;}
+ else if(wrap){const [a,b]=wrap;const arg=state.raw.slice(a,b);state.raw=state.raw.slice(0,a)+kind+(count===1?arg:'¦'.repeat(count-1)+arg)+end+state.raw.slice(b);state.cursor=count===1?a+arg.length+2:a+1;}
+ else{state.raw=state.raw.slice(0,p)+kind+'¦'.repeat(count-1)+end+state.raw.slice(p);state.cursor=p+1;}
+ state.shift=false;state.alpha=false;render();
 }
 function ceInsertFraction(mixed=false){ceInsertTemplate(mixed?'⟦':'«');}
 function ceMoveFraction(dir){
  const f=ceFracRanges(state.raw).filter(f=>state.cursor>f.start&&state.cursor<=f.end).sort((a,b)=>(a.end-a.start)-(b.end-b.start))[0];
+ if(state.shift&&f&&(dir==='left'||dir==='right')){state.cursor=dir==='left'?f.start:f.end+1;state.shift=false;render();return true;}
  if(dir==='down'||dir==='up'){
    if(!f)return false;
    const i=f.parts.findIndex(([a,b])=>state.cursor>=a&&state.cursor<=b),j=i+(dir==='down'?1:-1);
@@ -3325,7 +3348,7 @@ function ceExactRPN(rpn){
        const b=stack.pop(),a=stack.pop();
        if(t.op==='+')stack.push(plus(a,b));
        else if(t.op==='-')stack.push(plus(a,b,true));
-       else if(t.op==='*')stack.push(times(a,b));
+       else if(t.op==='*'||t.op==='implicit*')stack.push(times(a,b));
        else if(t.op==='/')stack.push(div(a,b));
        else if(t.op==='^'){const [n,d]=singleR(b);if(d!==1n||abs(n)>12n)throw 0;let m=one(rat(1n));for(let i=0n;i<abs(n);i++)m=times(m,a);stack.push(n<0n?div(one(rat(1n)),m):m);}
        else throw 0;
@@ -3374,7 +3397,7 @@ s = s.replace(/RAN#(?!\s*\()/g, 'RAN#()'); // RAN# → RAN#() pokud nemá ( )
 s = applyImplicitTrig(s);
 
 // --- implicitní násobení: číslo těsně před π -> vlož *
-s = s.replace(/(\d+(?:\.\d+)?)(\s*)π/g, '$1*$2π');
+// Implicit multiplication is inserted by tokenize with higher precedence.
 
 // --- EXP se závorkou: 5E(-3) -> 5*10^(-3)
 s = s.replace(/(\d+(?:\.\d+)?)[Ee]\(/g, '$1*10^(');
@@ -3387,11 +3410,12 @@ s = s.replace(/\s+/g,'');
 
 
 // a pak auto-dovírání NETRIG unárních funkcí
-s = autoCloseUnary(s);
+// Closing parentheses at the end of input may be omitted.
+  let balance=0;for(const c of s){if(c==='(')balance++;else if(c===')')balance--;if(balance<0)throw Error('Syntax ERROR');}if(balance>0)s+=')'.repeat(balance);
 
 
   // 3) root(y,x) auto-dovření
-  s = autoCloseRoot(s);
+  // Parentheses are closed above; nested calls retain their argument boundaries.
 
   // --- zlomky a smíšená čísla ---
   const sep    = '[ʟ]';
@@ -3694,7 +3718,7 @@ function tokenize(s){
     throw Error('Neznámý znak: '+c);
   }
   const out=[];
-  for(const item of t){const p=out[out.length-1];if(p&&(p.type==='num'||p.type===')'||p.type==='post'||(p.type==='id'&&/^[A-FXYM]$/.test(p.value)))&&(item.type==='num'||item.type==='id'||item.type==='(')){out.push({type:'op',op:'*'});}out.push(item);}
+  for(const item of t){const p=out[out.length-1];if(p&&(p.type==='num'||p.type===')'||p.type==='post'||(p.type==='id'&&/^[A-FXYM]$/.test(p.value)))&&(item.type==='num'||item.type==='id'||item.type==='(')){out.push({type:'op',op:'implicit*'});}out.push(item);}
   return out;
 }
 function substituteVars(tokens){
@@ -3711,7 +3735,7 @@ function substituteVars(tokens){
 
 function toRPN(tokens){
   const out=[], ops=[], argc=[];
-  const prec={'unary-':4,'^':5,'*':3,'/':3,'mod':3,'+':2,'-':2,'!':6,'%':6,'%post':6};
+  const prec={'unary-':4,'^':5,'*':3,'implicit*':3.5,'/':3,'mod':3,'+':2,'-':2,'!':6,'%':6,'%post':6};
   const right={'^':1};
   let prev='start';
   for(const t of tokens){
@@ -3806,7 +3830,7 @@ const map={
       if(t.op==='!'){ st.push(fact(st.pop())); continue; }
       if(t.op==='%post'){ st.push(st.pop()/100); continue; }
       const b=st.pop(), a=st.pop();
-      st.push(t.op==='+'?a+b:t.op==='-'?a-b:t.op==='*'?a*b:t.op==='/'?a/b:t.op==='^'?a**b:mod(a,b));
+      st.push(t.op==='+'?a+b:t.op==='-'?a-b:(t.op==='*'||t.op==='implicit*')?a*b:t.op==='/'?a/b:t.op==='^'?a**b:mod(a,b));
       continue;
     }
     if(t.type==='func'){ const args=[]; for(let i=0;i<t.argc;i++) args.unshift(st.pop()); st.push(map[t.name](...args)); continue; }
@@ -4174,7 +4198,7 @@ const rpn = toRPN(toks);
     state.ceExact=ceExactRPN(rpn);
 
     if(res && res.t==='pair'){
-      state.ans=NaN; state.lastRes={type:'pair',a:+res.a,b:+res.b}; state.repeat=null;
+      state.memVars.X=res.a;state.memVars.Y=res.b;saveVars();state.ans=res.a; state.lastRes={type:'pair',a:+res.a,b:+res.b}; state.repeat=null;
     }else if(res && res.t==='dms'){
       state.ans=+res.v; state.lastRes={type:'num',v:+res.v}; state.dmsDisplay=true; state.repeat=null;
     }else{
@@ -4240,39 +4264,6 @@ loadDecSep();
 render();
 fitToViewport();
 updateExamUI();
-
-
-// --- AUTO ZAHŘÍVACÍ VÝPOČET S 1÷3 + AC ---
-// Po startu kalkulačka potichu spočítá 1÷3, tím se „probere“ formátování
-// pro desetinná čísla (Norm2/Fix/Sci), a pak se udělá AC,
-// takže na displeji nic nebude. Ans si vrátíme na původní hodnotu.
-
-setTimeout(() => {
-  try {
-    const prevAns = state.ans; const prevExact=state.ceAnsTerms;  // schovej si starý Ans
-
-    // začni s prázdným vstupem
-    state.raw = '';
-    state.cursor = 0;
-    state.resultShown = false;
-    state.resultStr = '';
-
-    // skrytě zadáme 1÷3 přes stejné funkce jako klávesnice
-    insRaw('1');
-    insRaw('÷');
-    insRaw('3');
-    evaluate();   // proběhne formátování pro desetinný výsledek
-
-    // vynulujeme displej jako po AC
-    ac();         // ac(false) nevymaže Ans
-
-    // vrátíme původní Ans, aby nebyl 1/3
-    state.ans = prevAns; state.ceAnsTerms=prevExact;
-  } catch (e) {
-    // kdyby se něco pokazilo, tiše to ignorujeme
-  }
-}, 0);
-
 
 
 /* klávesnice */
@@ -4938,8 +4929,8 @@ function endExamScan(){ /* disabled in emulator test */ }
     if(sh&&['7','8','9'].includes(t)){take(e);shift();if(t==='9'){show('RESET',[['Data nastavení',()=>show('Inicializovat?',[['Ano',resetSettings],['Ne',()=>{}]])],['Paměť',()=>show('Vymazat paměť?',[['Ano',resetMemory],['Ne',()=>{}]])],['Vše',()=>show('Resetovat vše?',[['Ano',()=>{resetSettings();resetMemory();state.calcMode='COMP';statClear();saveCalcMode();}],['Ne',()=>{}]])]]);}else referenceMenu(t==='7');return;}
     if(sh&&['×','÷','+','−'].includes(t)){take(e);shift();if(t==='×'||t==='÷'){if(state.resultShown){state.editAfterResult=true;state.raw='Ans';state.cursor=3;}insRaw(t==='×'?'P':'C');}else insert(t==='+'?'Pol(':'Rec(');return;}
     if(sh&&a==='ac'){take(e);shift();powered=false;document.querySelector('.display').style.visibility='hidden';return;}
-    if(sh&&a==='del'){take(e);shift();ceOverwrite=!ceOverwrite;render();return;}
-    if(al&&a==='del'){take(e);alpha();ceUndoEdit();return;}
+    if(sh&&a==='del'){take(e);shift();if(state.ceLine)ceOverwrite=!ceOverwrite;else ceWrapNext=!ceWrapNext;render();return;}
+    if(al&&a==='del'){take(e);alpha();if(!state.ceLine)ceUndoEdit();return;}
     if(id==='btnENG'){take(e);shift();if(!state.resultShown)evaluate();if(state.lastRes?.type==='num'){state.ceFactor=false;state.frac=false;state.dmsDisplay=false;state.ceEngExp=ceEngineeringExponent(state.lastRes.v,state.eng?state.ceEngExp:null,sh);state.eng=true;updateResultView();}return;}
   },true);
   window.addEventListener('keydown',e=>{if(panel.hidden&&powered&&screenKind){const k=e.key;if(k==='Enter'||k==='Escape'||k==='Backspace'||k.startsWith('Arrow')||/^[0-9.+\-*/()]$/.test(k)){take(e);const args=[k==='Enter'?'btnEq':k==='.'?'btnDot':k==='0'?'btn0':'',k==='*'?'×':k==='/'?'÷':k==='-'?'−':k,k==='Escape'?'ac':k==='Backspace'?'del':'',k.startsWith('Arrow')?k.slice(5).toLowerCase():''];if(!tableKey(...args))statKey(...args);return;}}if(panel.hidden&&powered&&!screenKind&&state.calcMode==='CETABLE'&&(e.key==='Enter'||e.key==='Escape')){take(e);e.key==='Enter'?tableEq():tableStart(false);return;}if(panel.hidden&&powered&&!state.modeStage){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){take(e);ceUndoEdit();return;}if(!e.ctrlKey&&!e.metaKey&&(/^[0-9.+\-*/%^(),eL]$/.test(e.key)||['Enter','Backspace','Escape'].includes(e.key)))ceRemember();}if(!panel.hidden){e.preventDefault();e.stopImmediatePropagation();if(e.key==='Escape')close();else if(e.key==='Enter')choose(selected);else if(e.key==='ArrowDown'||e.key==='ArrowRight')move(1);else if(e.key==='ArrowUp'||e.key==='ArrowLeft')move(-1);else if(/^[0-9A-FMX]$/i.test(e.key))menuChoice(e.key.toUpperCase());}},true);
