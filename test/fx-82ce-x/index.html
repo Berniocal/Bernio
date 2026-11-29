@@ -315,6 +315,18 @@ body.exam-on .calc{
 #ceMenu[hidden]{display:none}
 #ceMenu button{border:1px solid #819080;border-radius:3px;background:transparent;color:inherit;font:inherit;padding:5px;text-align:left;width:100%;margin:1px 0}
 #ceMenu button:focus,#ceMenu button.sel{background:#263b30;color:white}
+</style><style>
+.ce-frac{display:inline-grid;grid-template-rows:auto auto;text-align:center;vertical-align:middle;line-height:1.04;font-size:.81em;min-width:1em;margin:0 .13em}
+.ce-frac>.ce-n{border-bottom:1.5px solid currentColor;padding:0 .15em .06em}
+.ce-frac>.ce-d{padding:.06em .15em 0}
+.ce-slot{display:inline-block;border:1px dotted currentColor;width:.6em;height:.8em;vertical-align:middle;opacity:.55}
+#exprWrap{min-height:1.65em;overflow-x:hidden}
+.res{height:1.65em;min-height:1.65em}
+.num{background:#363b43;color:#fff}
+.botgrid .legend{color:#ffe08a}
+.botgrid .legend.alpha{color:#ff9eae}
+.pink .legend{color:#594000}
+.pink .legend.alpha{color:#8f2540}
 </style></head>
 <body>
 <div class="calc" id="calc">
@@ -374,8 +386,8 @@ body.exam-on .calc{
 <button class="key fn"  data-trig="cos"><span class="legend">cos⁻¹</span><span class="legend alpha">E</span><span class="main">cos</span></button>
 <button class="key fn"  data-trig="tan"><span class="legend">tg⁻¹</span><span class="legend alpha">F</span><span class="main">tg</span></button>
 <button class="key fn" id="btnRCLSTO" ><span class="legend">RECALL</span><span class="main">STO</span></button>
-<button class="key fn" id="btnENG" ><span class="legend">←</span><span class="legend alpha">i</span><span class="main">ENG</span></button>
-<button class="key fn" id="btnParL" data-ins="("><span class="legend">%</span><span class="main">(</span></button>
+<button class="key fn" id="btnENG" ><span class="legend">←</span><span class="main">ENG</span></button>
+<button class="key fn" id="btnParL" data-ins="("><span class="main">(</span></button>
 <button class="key fn" id="btnParR" data-ins=")"><span class="legend">,</span><span class="legend alpha">x</span><span class="main">)</span></button>
 <button class="key fn" id="btnSD" ><span class="legend">a b/c⇔d/c</span><span class="legend alpha">y</span><span class="main">S⇔D</span></button>
 <button class="key fn" id="btnMpm" ><span class="legend">M−</span><span class="legend alpha">M</span><span class="main">M+</span></button>
@@ -1381,7 +1393,7 @@ let state={
   percentSuffix:'',
   lastPercentCtx:null,
   /* === NOVÉ: oddělovač === */
-  decSep: '.',
+  decSep: ',',
   /* === NOVÉ: paměťové proměnné + čekání na STO/RCL === */
   memVars:{A:null,B:null,C:null,D:null,E:null,F:null,X:null,Y:null,M:null},
   waitingSTO:false,
@@ -1480,7 +1492,7 @@ function loadDecSep(){
   try{
     const v = localStorage.getItem(DECSEP_KEY);
     if (v === ',') state.decSep = ',';
-    else state.decSep = '.';
+    else if(v==='.') state.decSep = '.';
   }catch(_){}
 }
 
@@ -1617,6 +1629,11 @@ function render(){
   }
   // Prefix na zadávacím řádku (např. "n=" po DT nebo vybraná STAT funkce)
   const prefix = (state.exprPrefix||'') || (state.pendingStat ? (state.pendingStat.label||'') : '');
+  if(state.raw.includes('«')){
+    exprEl.innerHTML=ceStructuredHTML(state.raw,state.resultShown&&!state.editAfterResult?-1:state.cursor);
+    resEl.innerHTML=state.resultShown?state.resultStr:'';
+    scrollToCaret();return;
+  }
   const segs=prettySegments(state.raw);
   let out='', count=0, placed=false;
 
@@ -3043,7 +3060,139 @@ function captureRepeat(tokens){
   state.repeat = { op: tokens[i].op, rhs: tokens[n-1].value };
 }
 /* ===== parser ===== */
+
+function ceFracHTML(n,d){return '<span class="ce-frac"><span class="ce-n">'+n+'</span><span class="ce-d">'+d+'</span></span>';}
+function ceFracRanges(raw){
+ const stack=[],ranges=[];
+ for(let i=0;i<raw.length;i++){
+   if(raw[i]==='«')stack.push({start:i,sep:-1,end:-1});
+   else if(raw[i]==='¦'&&stack.length)stack[stack.length-1].sep=i;
+   else if(raw[i]==='»'&&stack.length){const v=stack.pop();v.end=i;if(v.sep>v.start)ranges.push(v);}
+ }
+ return ranges;
+}
+function ceStructuredHTML(raw,cursor){
+ const ranges=ceFracRanges(raw),starts=new Map(ranges.map(r=>[r.start,r]));
+ const caret='<span class="caret">|</span>',slot='<span class="ce-slot"></span>';
+ function plain(start,end){
+   if(start===end)return (cursor===start?caret:'')+slot;
+   const segs=prettySegments(raw.slice(start,end));
+   let p=start,out='',placed=false;
+   for(const seg of segs){if(!placed&&cursor>=p&&cursor<p+seg.len){out+=caret;placed=true;}out+=seg.html;p+=seg.len;}
+   if(cursor===end&&!placed)out+=caret;
+   return out;
+ }
+ function walk(start,end){
+   if(start===end)return plain(start,end);
+   let pos=start,out='';
+   while(pos<end){
+     const f=starts.get(pos);
+     if(f&&f.end<end){
+       if(cursor===pos)out+=caret;
+       out+=ceFracHTML(walk(f.start+1,f.sep),walk(f.sep+1,f.end));
+       pos=f.end+1;
+     }else{
+       let j=pos+1;
+       while(j<end&&!starts.has(j))j++;
+       // Boundary caret is owned by the following fraction if there is one.
+       const a=plain(pos,j);
+       out+=j<end&&cursor===j?a.replace(/<span class="caret">\|<\/span>$/,''):a;
+       pos=j;
+     }
+   }
+   if(cursor===end&&raw[end-1]==='»')out+=caret;
+   return out;
+ }
+ return walk(0,raw.length);
+}
+function ceInsertFraction(){
+ clearForNewEntry();
+ const p=state.cursor;
+ state.raw=state.raw.slice(0,p)+'«¦»'+state.raw.slice(p);
+ state.cursor=p+1;state.shift=false;state.alpha=false;render();
+}
+function ceMoveFraction(dir){
+ const f=ceFracRanges(state.raw).filter(f=>state.cursor>f.start&&state.cursor<=f.end).sort((a,b)=>(a.end-a.start)-(b.end-b.start))[0];
+ if(dir==='down'&&f&&state.cursor<=f.sep)state.cursor=f.sep+1;
+ else if(dir==='up'&&f&&state.cursor>f.sep)state.cursor=f.start+1;
+ else if(dir==='left')state.cursor=Math.max(0,state.cursor-1);
+ else if(dir==='right')state.cursor=Math.min(state.raw.length,state.cursor+1);
+ else return false;
+ render();return true;
+}
+function ceDeleteFraction(){
+ const r=ceFracRanges(state.raw).find(f=>state.cursor===f.end+1||state.cursor===f.start+1||state.cursor===f.sep+1);
+ if(!r)return false;
+ if(state.cursor===r.sep+1&&r.end>r.sep+1){state.cursor=r.sep;render();return true;}
+ if(state.cursor===r.start+1&&r.sep>r.start+1){state.cursor=r.start;render();return true;}
+ if(state.cursor===r.end+1&&(r.sep>r.start+1||r.end>r.sep+1)){state.cursor=r.end;render();return true;}
+ state.raw=state.raw.slice(0,r.start)+state.raw.slice(r.end+1);state.cursor=r.start;render();return true;
+}
+// Restricted exact arithmetic: rational numbers and sums of square-free roots.
+// Anything outside this domain uses the existing numerical engine, not a fake symbolic result.
+function ceExactRPN(rpn){
+ try{
+   const abs=n=>n<0n?-n:n;
+   const gcd=(a,b)=>{a=abs(a);b=abs(b);while(b){let t=a%b;a=b;b=t;}return a||1n;};
+   const rat=(n,d=1n)=>{if(!d)throw 0;if(d<0n){n=-n;d=-d;}const g=gcd(n,d);n/=g;d/=g;if(abs(n)>1000000000000n||d>1000000000000n)throw 0;return [n,d];};
+   const add=(a,b)=>rat(a[0]*b[1]+b[0]*a[1],a[1]*b[1]);
+   const mul=(a,b)=>rat(a[0]*b[0],a[1]*b[1]);
+   const neg=a=>[-a[0],a[1]];
+   const sqFree=n=>{if(!Number.isSafeInteger(n)||n<1||n>1000000)throw 0;let a=1;for(let i=2;i*i<=n;i++){while(n%(i*i)===0){a*=i;n/=i*i;}}return [a,n];};
+   const one=r=>new Map([[1,r]]);
+   function rational(v){if(!Number.isFinite(v))throw 0;const m=String(v).match(/^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i);if(!m)throw 0;let n=BigInt(m[2]+(m[3]||''))*(m[1]?-1n:1n),p=(m[3]||'').length-Number(m[4]||0);if(Math.abs(p)>9)throw 0;return p>=0?rat(n,10n**BigInt(p)):rat(n*10n**BigInt(-p));}
+   function put(m,k,v){const r=m.has(k)?add(m.get(k),v):v;if(r[0]===0n)m.delete(k);else m.set(k,r);if(m.size>8)throw 0;}
+   function plus(a,b,subtract=false){const m=new Map(a);for(const [k,v] of b)put(m,k,subtract?neg(v):v);return m;}
+   function times(a,b){const m=new Map();for(const [x,u] of a)for(const [y,v] of b){const [f,k]=sqFree(x*y);put(m,k,mul(mul(u,v),rat(BigInt(f))));}return m;}
+   function div(a,b){if(b.size!==1)throw 0;const [[k,v]]=[...b];return times(a,new Map([[k,rat(v[1],v[0]*BigInt(k))]]));}
+   function singleR(a){if(a.size===0)return rat(0n);if(a.size!==1||!a.has(1))throw 0;return a.get(1);}
+   const stack=[];
+   for(const t of rpn){
+     if(t.type==='num'){stack.push(one(rational(t.value)));continue;}
+     if(t.type==='op'){
+       if(t.op==='unary-'){stack.push(plus(new Map(),stack.pop(),true));continue;}
+       if(t.op==='%post'){stack.push(times(stack.pop(),one(rat(1n,100n))));continue;}
+       if(t.op==='!'){const r=singleR(stack.pop());if(r[1]!==1n||r[0]<0n||r[0]>12n)throw 0;let z=1n;for(let i=2n;i<=r[0];i++)z*=i;stack.push(one(rat(z)));continue;}
+       const b=stack.pop(),a=stack.pop();
+       if(t.op==='+')stack.push(plus(a,b));
+       else if(t.op==='-')stack.push(plus(a,b,true));
+       else if(t.op==='*')stack.push(times(a,b));
+       else if(t.op==='/')stack.push(div(a,b));
+       else if(t.op==='^'){const [n,d]=singleR(b);if(d!==1n||abs(n)>12n)throw 0;let m=one(rat(1n));for(let i=0n;i<abs(n);i++)m=times(m,a);stack.push(n<0n?div(one(rat(1n)),m):m);}
+       else throw 0;
+       continue;
+     }
+     if(t.type==='func'){
+       if(t.name==='sqrt'&&t.argc===1){const [n,d]=singleR(stack.pop());if(n<0n)throw 0;if(n===0n){stack.push(new Map());continue;}const [f,k]=sqFree(Number(n*d));stack.push(new Map([[k,rat(BigInt(f),d)]]));}
+       else if(t.name==='abs'&&t.argc===1){const r=singleR(stack.pop());stack.push(one(rat(abs(r[0]),r[1])));}
+       else throw 0;
+       continue;
+     }
+     throw 0;
+   }
+   if(stack.length!==1)return null;
+   const m=stack[0];
+   let denom=1n;for(const [,r] of m)denom=denom*r[1]/gcd(denom,r[1]);
+   if(denom>1000000n)return null;
+   const terms=[...m].filter(([,r])=>r[0]!==0n).sort((a,b)=>b[0]-a[0]);
+   let numerator='',approx=0;
+   for(const [k,[n,d]] of terms){const c=n*(denom/d);if(abs(c)>100000000n)return null;approx+=Number(n)/Number(d)*Math.sqrt(k);const sign=c<0n?'−':numerator?'+':'';numerator+=sign+(k===1||abs(c)!==1n?String(abs(c)):'')+(k===1?'':'√'+k);}
+   numerator=numerator||'0';
+   return {numerator,denominator:String(denom),approx,radical:terms.some(([k])=>k!==1),fraction:denom!==1n};
+ }catch(_){return null;}
+}
+function ceExactHTML(v,mixed){
+ if(!v)return '';
+ if(v.denominator==='1')return v.numerator;
+ if(mixed&&!v.radical){
+   const n=Number(v.numerator.replace('−','-')),d=Number(v.denominator),w=Math.trunc(Math.abs(n)/d),r=Math.abs(n)%d;
+   if(w)return (n<0?'−':'')+w+(r?ceFracHTML(String(r),String(d)):'');
+ }
+ return ceFracHTML(v.numerator,v.denominator);
+}
+
 function normalizeInput(s){
+  s=s.replace(/«/g,'((').replace(/¦/g,')/(').replace(/»/g,'))');
 // nejdřív jen přepisy znaků (mezery zatím NEcháme)
 s = s.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-');
 s = s.replace(/\u2060/g, '');
@@ -3368,7 +3517,9 @@ function tokenize(s){
     if(c==='!'||c==='%'){ t.push({type:'post',op:c}); i++; continue; }
     throw Error('Neznámý znak: '+c);
   }
-  return t;
+  const out=[];
+  for(const item of t){const p=out[out.length-1];if(p&&(p.type==='num'||p.type===')'||p.type==='post'||(p.type==='id'&&/^[A-FXYM]$/.test(p.value)))&&(item.type==='num'||item.type==='id'||item.type==='(')){out.push({type:'op',op:'*'});}out.push(item);}
+  return out;
 }
 function substituteVars(tokens){
   for (const t of tokens){
@@ -3384,7 +3535,7 @@ function substituteVars(tokens){
 
 function toRPN(tokens){
   const out=[], ops=[], argc=[];
-  const prec={'unary-':5,'^':4,'*':3,'/':3,'mod':3,'+':2,'-':2,'!':6,'%':6};
+  const prec={'unary-':4,'^':5,'*':3,'/':3,'mod':3,'+':2,'-':2,'!':6,'%':6,'%post':6};
   const right={'^':1};
   let prev='start';
   for(const t of tokens){
@@ -3403,7 +3554,6 @@ function toRPN(tokens){
     if(t.type==='op'){
       if(t.op==='-'&&(prev==='start'||prev==='op'||prev==='('||prev==='comma')){
         const u={type:'op',op:'unary-'};
-        while(ops.length&&ops[ops.length-1].type==='op'&&prec[ops[ops.length-1].op]>prec[u.op]) out.push(ops.pop());
         ops.push(u);
       }else{
         while(ops.length){
@@ -3790,6 +3940,9 @@ function updateResultView(){
 
   if (state.lastRes.type === 'num'){
     // 1) Zformátuj podle zvoleného režimu (Norm/Fix/Sci/…)
+    if(state.frac&&state.ceExact&&Math.abs(state.ceExact.approx-state.lastRes.v)<1e-8*Math.max(1,Math.abs(state.lastRes.v))){
+      state.resultStr=ceExactHTML(state.ceExact,state.fracMixed);state.resultShown=true;render();return;
+    }
     let body = formatNumWithOptions(state.lastRes.v);
 
     // 2) Pokud výstup je ve vědeckém zápisu a uživatel je v SCI režimu,
@@ -3815,6 +3968,7 @@ function updateResultView(){
 function evaluate(){
   try{
         // --- Zachyť jednotku vstupu: DEG (°/DMS), RAD (…r), GRAD (…g)
+    state.ceExact=null;
     const rawTrim = (state.raw || '').trim();
     let srcUnit = null;      // 'DEG' | 'RAD' | 'GRAD' | null
     let evalRaw = rawTrim;   // co skutečně pošleme do parseru
@@ -3840,6 +3994,7 @@ toks = substituteVars(toks);
 const rpn = toRPN(toks);
 
     let res    = evalRPN(rpn);
+    state.ceExact=ceExactRPN(rpn);
 
     if(res && res.t==='pair'){
       state.ans=NaN; state.lastRes={type:'pair',a:+res.a,b:+res.b}; state.repeat=null;
@@ -3874,7 +4029,7 @@ if (srcUnit && state.drg !== 'DEG') {
     }
 
 // byl ve vstupu zlomek? → ukaž výsledek jako zlomek
-state.frac = hadSep || (!state.ceDecimal && state.fix == null && state.sci == null && Number.isFinite(state.ans) && !Number.isInteger(state.ans) && /÷|ʟ/.test(state.raw));
+state.frac = !state.ceDecimal && state.fix==null && state.sci==null && state.ceExact && (state.ceExact.fraction||state.ceExact.radical) && Math.abs(state.ceExact.approx-state.ans)<1e-8*Math.max(1,Math.abs(state.ans));
 if (state.frac) {
   // respektuj globální volbu z Disp: true = ab/c, false = d/c
   state.fracMixed = (state.fracPrefMixed !== false);
@@ -3890,7 +4045,7 @@ updateResultView();
 
 
   }catch(_){
-    state.lastRes=null; state.resultStr='Error';
+    state.lastRes=null; state.resultStr='CHYBA výpočtu';
     state.resultShown=true; state.editAfterResult=false; state.repeat=null; render();
   }
 }
@@ -3944,7 +4099,9 @@ setTimeout(() => {
 /* klávesnice */
 addEventListener('keydown',e=>{
   const k=e.key;
-  if(k==='L'){ insRaw('ʟ'); return; }
+  if(state.raw.includes('«')&&k.startsWith('Arrow')&&ceMoveFraction(k.slice(5).toLowerCase())){e.preventDefault();return;}
+  if(k==='Backspace'&&state.raw.includes('«')&&ceDeleteFraction()){e.preventDefault();return;}
+  if(k==='L'){ ceInsertFraction(); return; }
   if(k==='Enter'){e.preventDefault();evaluate();return;}
   if(k==='Backspace'){e.preventDefault();back();return;}
   if(k==='Escape'){e.preventDefault();ac();return;}
@@ -4377,7 +4534,7 @@ function endExamScan(){ /* disabled in emulator test */ }
   const shift=()=>{state.shift=false;render();};
   const alpha=()=>{state.alpha=false;render();};
   const insert=t=>{state.shift=false;state.alpha=false;insRaw(t);};
-  function fractionToggle(mixed=false){if(!state.resultShown||!state.lastRes)return; if(mixed){state.frac=true;state.fracMixed=!state.fracMixed;state.fracPrefMixed=state.fracMixed;saveFracPref();}else{state.frac=!state.frac;state.fracMixed=state.fracPrefMixed;}updateResultView();}
+  function fractionToggle(mixed=false){if(!state.resultShown||!state.lastRes||!state.ceExact)return; if(mixed){state.frac=true;state.fracMixed=!state.fracMixed;state.fracPrefMixed=state.fracMixed;saveFracPref();}else{state.frac=!state.frac;state.fracMixed=state.fracPrefMixed;}updateResultView();}
   document.addEventListener('pointerdown',e=>{
     const b=e.target.closest('button');if(!b)return;
     const id=b.id, t=b.dataset.ins, a=b.dataset.act, sh=state.shift, al=state.alpha;
@@ -4394,9 +4551,10 @@ function endExamScan(){ /* disabled in emulator test */ }
     if(id==='btnInv'&&wantsAlphaCapture()){take(e);handleAlphaVar('C');return;}
     if(id==='btnSqrt'&&sh){take(e);insert('cbrt(');return;}
     if(id==='btnPow3'&&(sh||al)){take(e);insert(':');return;}
-    if(id==='btnFracKey'&&state.resultShown){take(e);shift();state.resultShown=false;state.raw='';state.cursor=0;insRaw('ʟ');return;}
+    if(id==='btnFracKey'){take(e);if(sh){shift();note('Smíšený zlomek – ve vývoji');}else ceInsertFraction();return;}
+    if(id==='btnDpad'&&state.raw.includes('«')){const dir=e.target.id.replace('dpad','').toLowerCase();if(ceMoveFraction(dir)){take(e);return;}}
+    if(a==='del'&&!sh&&!al&&state.raw.includes('«')&&ceDeleteFraction()){take(e);return;}
     if(id==='btnParR'&&sh){take(e);insert(',');return;}
-    if(id==='btnParL'&&sh){take(e);insert('%');return;}
     if(id==='btnRCLSTO'){take(e);shift();if(sh){show('RECALL',Object.keys(state.memVars).map(k=>[k+' = '+(state.memVars[k]??0),()=>{state.waitingRCL=true;handleAlphaVar(k);}]));}else{state.waitingSTO=true;state.waitingRCL=false;render();}return;}
     if(id==='btnAns'&&sh){take(e);insert('%');return;}
     if(id==='btnEXP'&&al){take(e);insert(String(Math.E));return;}
@@ -4411,7 +4569,6 @@ function endExamScan(){ /* disabled in emulator test */ }
     if(sh&&a==='del'){take(e);shift();note('INS – ve vývoji');return;}
     if(al&&a==='del'){take(e);alpha();note('UNDO – ve vývoji');return;}
     if(sh&&id==='btnENG'){take(e);shift();note('Posun ENG zpět – ve vývoji');return;}
-    if(al&&id==='btnENG'){take(e);alpha();note('Komplexní režim není podporován');return;}
   },true);
   window.addEventListener('keydown',e=>{if(!panel.hidden){e.preventDefault();e.stopImmediatePropagation();if(e.key==='Escape')close();else if(e.key==='Enter')choose(selected);else if(e.key==='ArrowDown'||e.key==='ArrowRight')move(1);else if(e.key==='ArrowUp'||e.key==='ArrowLeft')move(-1);else if(/^\d$/.test(e.key))choose(+e.key-1);}},true);
 })();
