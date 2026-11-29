@@ -487,7 +487,7 @@ async function generate(){
   activeQR=inner;
   try{sessionStorage.setItem(aliasKey(dayFrom,code),JSON.stringify(assigned));localStorage.setItem(TEACHER_LAST_CODE_KEY, code);}catch(_){}
   startRoom(code,dayFrom);aliasMap=assigned;displayAliases();$('aliasDetails').open=true;$('names').value='';$('expected').value=Object.keys(assigned).length;
-  // QR payload and server API remain unchanged.
+  // Existing QR wrapper retained; privacyVersion marks the assigned-code flow.
   try{await drawQR(JSON.stringify({ payload: JSON.stringify(inner) }));}catch(e){showToast('QR vytvořen, ale nelze jej vykreslit. Obnov stránku.','err');return;}
   updateClocks();
   await refreshUsed();
@@ -549,7 +549,7 @@ $('copyAliases').onclick=async()=>{try{await navigator.clipboard.writeText($('al
 $('login').onclick=async()=>{
  const key=$('teacherKey').value;if(key.length<32){$('authStatus').textContent='Neplatný klíč.';return;}
  $('login').disabled=true;
- try{const health=await fetchJSON(API('api/health'));if(health?.privacyVersion!==2)throw Error('Nový Worker ještě není nasazen.');teacherKey=key;privacyVerified=true;const verified=await fetchJSON(API('api/teacher'));if(!verified?.ok)throw Error('Ověření selhalo.');$('teacherKey').value='';$('teacherKey').disabled=true;$('authStatus').textContent='Přihlášeno';genBtn.disabled=false;$('localEnd').disabled=!currentCode;if(currentCode)pollRoom();}
+ try{const health=await fetchJSON(API('api/health'));if(health?.privacyVersion!==2)throw Error('Nový Worker ještě není nasazen.');teacherKey=key;privacyVerified=true;const initialized=await fetchJSON(API('api/init'),{method:'POST',body:'{}'});if(!initialized?.ok)throw Error('Inicializace selhala.');const verified=await fetchJSON(API('api/teacher'));if(!verified?.ok)throw Error('Ověření selhalo.');$('teacherKey').value='';$('teacherKey').disabled=true;$('authStatus').textContent='Přihlášeno';genBtn.disabled=false;$('localEnd').disabled=!currentCode;if(currentCode)pollRoom();}
  catch(e){teacherKey='';privacyVerified=false;$('authStatus').textContent=e.message;genBtn.disabled=true;$('localEnd').disabled=true;$('login').disabled=false;}
 };
 setInterval(updateClocks,1000);
