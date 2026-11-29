@@ -1381,7 +1381,7 @@ body: JSON.stringify({
 
 <script>
 let state={
-  raw:'', cursor:0, ans:0, drg:'DEG', shift:false, alpha:false, hyp:false, eng:false, norm:2,
+  raw:'', cursor:0, overwrite:false, ans:0, drg:'DEG', shift:false, alpha:false, hyp:false, eng:false, norm:2,
   fix:null, sci:null,
   dmsDisplay:false, frac:false, fracMixed:true, fracPrefMixed:true, memory:0, memOn:false,
   lastRes:null, resultShown:false, resultStr:'', editAfterResult:false,
@@ -1515,70 +1515,59 @@ function ensureModesLoaded(){
 }
 
 /* ===== pretty + caret, auto scroll kurzoru ===== */
+// One visible-unit model for rendering, arrows and DEL. MS-style fixed
+// postfix powers are one key/unit, not ClassWiz editable templates.
 function prettySegments(raw){
-  const segs=[]; let i=0; const push=(h,l)=>segs.push({html:h,len:l});
-  while(i<raw.length){
-    if(raw.startsWith('pow10(',i)){ push('10^(',6); i+=6; continue; }
-    if(raw.startsWith('exp(',i)){   push('e^(',4);   i+=4; continue; }
-    i// asin / acos / atan → sin⁻¹ / cos⁻¹ / tan⁻¹ (nezávisle na tom, co je za nimi)
-const isWordBoundary = ch => !/[A-Za-z0-9_]/.test(ch || '');
-if (raw.slice(i, i+4) === 'asin' && isWordBoundary(raw[i+4])) {
-  push('sin<sup>−1</sup>', 4); i += 4; continue;
+ const segs=[];let i=0;
+ const esc=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+ const add=(html,len,kind='char',replacement='')=>{segs.push({html,len,kind,replacement});i+=len;};
+ while(i<raw.length){
+   const rest=raw.slice(i);
+   const p=rest.match(/^\u2060\^\((-?\d+)\)/);
+   if(p){add('<sup>'+p[1].replace(/-/g,'−')+'</sup>',p[0].length,'power');continue;}
+   // A stray invisible marker from older versions never gets its own caret.
+   if(raw[i]===SUPMARK){if(segs.length)segs.at(-1).len++;else segs.push({html:'',len:1,kind:'hidden',replacement:''});i++;continue;}
+   const r=rest.match(/^root\(([0-9.]+),/);
+   if(r){add(esc(r[1])+'√(',r[0].length,'root',r[1]);continue;}
+   const f=rest.match(/^(?:RanInt\(|RAN#|Rnd\(|pow10\(|sqrt\(|cbrt\(|root\(|floor\(|ceil\(|fact\(|abs\(|exp\(|inv\(|log\(|ln\(|Pol\(|Rec\(|Ans|(?:asinh|acosh|atanh|sinh|cosh|tanh|asin|acos|atan|sin|cos|tan)(?:\(| ))/);
+   if(f){const t=f[0],name=t.replace(/[ (]$/,'');let html=esc(t);
+     if(name==='pow10')html='10^(';
+     else if(name==='exp')html='e^(';
+     else if(name==='sqrt')html='√(';
+     else if(name==='cbrt')html='∛(';
+     else if(name==='root')html='ˣ√(';
+     else if(/^a(?:sin|cos|tan)h?$/.test(name))html=name.slice(1)+'<sup>−1</sup>'+t.slice(name.length);
+     add(html,t.length,'function');continue;
+   }
+   const ch=raw[i];
+   if(/\s/.test(ch)){
+     if(segs.length){segs.at(-1).len++;i++;}else add('',1,'hidden');
+     continue;
+   }
+   add(esc(ch==='*'?'×':ch==='/'?'÷':ch==='-'?'−':ch==='.'?(state.decSep===','?',':'.'):ch==='ʟ'?'∟':ch),1);
+ }
+ return segs;
 }
-if (raw.slice(i, i+4) === 'acos' && isWordBoundary(raw[i+4])) {
-  push('cos<sup>−1</sup>', 4); i += 4; continue;
+function bernioEditUnits(raw){
+ let pos=0;return prettySegments(raw).map(s=>{const u={...s,start:pos,end:pos+s.len};pos=u.end;return u;});
 }
-if (raw.slice(i, i+4) === 'atan' && isWordBoundary(raw[i+4])) {
-  push('tan<sup>−1</sup>', 4); i += 4; continue;
+function bernioCursorStep(raw,cursor,step){
+ const u=bernioEditUnits(raw).filter(x=>x.kind!=='hidden');
+ if(step<0){for(let i=u.length-1;i>=0;i--)if(u[i].start<cursor)return u[i].start;return 0;}
+ if(step>0){for(const x of u)if(x.end>cursor)return x.end;return raw.length;}
+ return cursor;
 }
-
-    if(raw.startsWith('sqrt(',i)){  push('√(',5); i+=5; continue; }
-    if(raw.startsWith('cbrt(',i)){  push('∛(',5); i+=5; continue; }
-    if(raw.startsWith('root(',i)){
-      let j=i+5,y=''; while(j<raw.length&&/[0-9.]/.test(raw[j])) y+=raw[j++];
-      if(raw[j]===','){ 
-        // root(y, ...) → zobraz jako y√(
-        push(y+'√(', j-i+1); 
-        i=j+1; 
-        continue; 
-      }
-      // root( bez čárky → zobraz generický zápis ˣ√(
-      push('ˣ√(', 5);
-      i+=5;
-      continue;
-    }
-// superscript POUZE pokud je před '^' náš marker (vkládají x⁻¹/x²/x³)
-if (raw[i] === SUPMARK && raw[i+1] === '^' && raw[i+2] === '(') {
-  let j = i + 3, depth = 1;
-  while (j < raw.length && depth > 0) {
-    if (raw[j] === '(') depth++;
-    else if (raw[j] === ')') depth--;
-    j++;
-  }
-  if (depth === 0) {
-    const expo = raw.slice(i + 3, j - 1).replace(/-/g, '−');
-    push('<sup>' + expo + '</sup>', j - i); // spotřebuje i SUPMARK
-    i = j;
-    continue;
-  }
-}
-// ruční ^(…) NIKDY nekrášli – nech prosté '^'
-if (raw[i] === '^' && raw[i+1] === '(') {
-  push('^', 1);
-  i += 1;
-  continue;
-}
-
-    const ch=raw[i]; 
-   const pretty = ch==='*' ? '×'
-  : ch==='/' ? '÷'
-  : ch==='-' ? '−'
-  : ch==='.' ? (state.decSep===',' ? ',' : '.')
-  : ch;
-
-    push(pretty,1); i++;
-  }
-  return segs;
+function bernioDeleteStep(raw,cursor){
+ if(cursor<=0)return {raw,cursor:0};
+ const u=bernioEditUnits(raw);let hit=null;
+ for(const x of u){if(x.start<cursor&&x.kind!=='hidden')hit=x;else if(x.start>=cursor)break;}
+ if(!hit)return {raw:raw.slice(cursor),cursor:0};
+ let start=hit.start,end=hit.end;
+ // Removing a root prefix returns its index as ordinary digits.
+ const replacement=hit.replacement||'';
+ while(start>0&&raw[start-1]===SUPMARK)start--;
+ while(end<raw.length&&/\s/.test(raw[end]))end++;
+ return {raw:raw.slice(0,start)+replacement+raw.slice(end),cursor:start+replacement.length};
 }
 function scrollToCaret(){
   const wrap=document.getElementById('exprWrap');
@@ -1640,6 +1629,7 @@ function render(){
   }
   if(!placed) out+='<span class="caret">_</span>';
   exprEl.innerHTML = out;
+  const caret=exprEl.querySelector('.caret');if(caret&&state.overwrite)caret.textContent='■';
 
   resEl.innerHTML = state.resultShown ? state.resultStr : '';
 
@@ -1866,188 +1856,24 @@ function clearForNewEntry(){
     state.resultShown=false; state.resultStr=''; state.raw=''; state.cursor=0;
   }
 }
-function insRaw(txt){ clearForNewEntry(); state.raw=state.raw.slice(0,state.cursor)+txt+state.raw.slice(state.cursor); state.cursor+=txt.length; render(); }
-
-/* SMART-DEL bloky */
-function smartDeleteUnit(){
-  const wrap=document.getElementById('exprWrap');
-  if(state.cursor>0 && state.raw[state.cursor-1]==='('){
-    let j=state.cursor-2;
-    while(j>=0 && /[A-Za-z0-9_#]/.test(state.raw[j])) j--;
-    const start=j+1;
-    if(start<state.cursor-1){
-      state.raw = state.raw.slice(0,start) + state.raw.slice(state.cursor);
-      state.cursor = start;
-      wrap.scrollLeft=Math.max(0,wrap.scrollLeft-20);
-      return true;
-    }
-  }
-  return false;
-}
-function smartDeleteExponentBlock(){
-  // Cursor stojí přímo za ')'? Pak zkus smazat celý ^(...)
-  if (!(state.cursor > 0 && state.raw[state.cursor - 1] === ')')) return false;
-
-  // Najdi párovou '(' zpět i přes vnořené závorky
-  let i = state.cursor - 2;
-  let depth = 1;
-  for (; i >= 0; i--) {
-    const ch = state.raw[i];
-    if (ch === ')') depth++;
-    else if (ch === '(') {
-      depth--;
-      if (depth === 0) {
-        // i ukazuje na '('; před ní musí být '^'
-        if (i > 0 && state.raw[i - 1] === '^') {
-          const start = i - 1; // začátek bloku ^(
-          state.raw = state.raw.slice(0, start) + state.raw.slice(state.cursor);
-          state.cursor = start;
-          return true;
-        }
-        return false;
-      }
-    }
-  }
-  return false;
-}
-// === TOKEN-AWARE MAZÁNÍ A POHYB KURZORU ===
-const COMPOSITE_TOKENS = [
-  'ln(', 'log(', 'sqrt(', 'cbrt(', 'pow10(', 'exp(', 'root(', 'abs(', 'ceil(', 'floor(', 'inv(',
-  'Pol(', 'Rec(',
-  'Ans',
-  'sin ', 'cos ', 'tan ', 'asin ', 'acos ', 'atan ',
-  'sinh ', 'cosh ', 'tanh ', 'asinh ', 'acosh ', 'atanh ',
-  'fact('];
-
-// najdi token končící těsně před kurzorem
-function matchCompositeBeforeCursor(raw, cursor){
-  for (const t of COMPOSITE_TOKENS){
-    const L = t.length;
-    if (cursor >= L && raw.slice(cursor - L, cursor) === t){
-      return { start: cursor - L, end: cursor, token: t };
-    }
-  }
-  return null;
+function insRaw(txt){
+ clearForNewEntry();
+ const unit=state.overwrite?bernioEditUnits(state.raw).find(u=>u.end>state.cursor&&u.kind!=='hidden'):null;
+ const start=unit?unit.start:state.cursor,end=unit?unit.end:state.cursor;
+ state.raw=state.raw.slice(0,start)+txt+state.raw.slice(end);state.cursor=start+txt.length;
+ state.resultShown=false;state.resultStr='';state.repeat=null;render();
 }
 
-// najdi token začínající přesně na kurzoru
-function matchCompositeAtCursor(raw, cursor){
-  for (const t of COMPOSITE_TOKENS){
-    if (raw.slice(cursor, cursor + t.length) === t){
-      return { start: cursor, end: cursor + t.length, token: t };
-    }
-  }
-  return null;
-}
-
-// smazání celého složeného tokenu před kurzorem
-function smartDeleteComposite(){
-  const hit = matchCompositeBeforeCursor(state.raw, state.cursor);
-  if (!hit) return false;
-  state.raw = state.raw.slice(0, hit.start) + state.raw.slice(hit.end);
-  state.cursor = hit.start;
-  return true;
-}
-
-// přeskoč ^( … ) blok při pohybu nebo mazaní – vrátí {start,end} hranic exponentu
-function findExponentBlockAround(raw, pos){
-  // varianta se superscript markerem: SUPMARK + '^(' ... ')'
-  if (raw[pos] === SUPMARK && raw[pos+1] === '^' && raw[pos+2] === '('){
-    let j = pos + 3, depth = 1;
-    while (j < raw.length && depth > 0){
-      if (raw[j] === '(') depth++;
-      else if (raw[j] === ')') depth--;
-      j++;
-    }
-    if (depth === 0) return { start: pos, end: j }; // [SUPMARK, ')')
-  }
-  // varianta bez SUPMARK (ručně psané ^(...)
-  if (raw[pos] === '^' && raw[pos+1] === '('){
-    let j = pos + 2, depth = 1;
-    while (j < raw.length && depth > 0){
-      if (raw[j] === '(') depth++;
-      else if (raw[j] === ')') depth--;
-      j++;
-    }
-    if (depth === 0) return { start: pos, end: j };
-  }
-  // kurzor může stát ZA ')' – potřebujeme najít párovou '(' a '^' před ní
-  if (pos > 0 && raw[pos-1] === ')'){
-    let i = pos - 2, depth = 1;
-    while (i >= 0 && depth > 0){
-      if (raw[i] === ')') depth++;
-      else if (raw[i] === '(') depth--;
-      i--;
-    }
-    if (depth === 0){
-      // i ukazuje na znak před '('
-      const p = i;         // pozice '(' je p+1
-      const hasSup = (p-1 >= 0 && raw[p-1] === '^' && p-2 >=0 && raw[p-2] === SUPMARK);
-      const hasCare = (p-0 >= 0 && raw[p] === '^'); // fallback, kdyby to nesedělo
-      // hledej '^' přímo před '(' (s nebo bez SUPMARK)
-      if (p >= 1 && raw[p] === '(' && raw[p-1] === '^'){
-        const start = (p-2 >= 0 && raw[p-2] === SUPMARK) ? (p-2) : (p-1);
-        return { start, end: pos }; // [začátek bločku, kurzor]
-      }
-      if (hasSup || hasCare){
-        return { start: Math.max(0, p-1), end: pos };
-      }
-    }
-  }
-  return null;
-}
-
-// token-aware posun kurzoru o 1 krok vlevo/ vpravo
 function moveCursorTokenAware(step){
-  if (state.resultShown) state.editAfterResult = true;
-
-  if (step < 0){
-    // 1) zkus ^(...) blok
-    const expo = findExponentBlockAround(state.raw, state.cursor);
-    if (expo && expo.end === state.cursor){ state.cursor = expo.start; return; }
-
-    // 2) zkus složený token před kurzorem
-    const hit = matchCompositeBeforeCursor(state.raw, state.cursor);
-    if (hit){ state.cursor = hit.start; return; }
-
-    // 3) default o jeden
-    state.cursor = Math.max(0, state.cursor - 1);
-    return;
-  }
-
-  if (step > 0){
-    // 1) stojím na začátku ^(...) bloku?
-    const expo = findExponentBlockAround(state.raw, state.cursor);
-    if (expo && expo.start === state.cursor){ state.cursor = expo.end; return; }
-
-    // 2) začíná zde složený token?
-    const hit = matchCompositeAtCursor(state.raw, state.cursor);
-    if (hit){ state.cursor = hit.end; return; }
-
-    // 3) default o jeden
-    state.cursor = Math.min(state.raw.length, state.cursor + 1);
-    return;
-  }
-}
-
-function smartDeleteRootComma(){
-  if(!(state.cursor>0 && state.raw[state.cursor-1]===',')) return false;
-  let p = state.cursor-2;
-  while(p>=0 && /[0-9.+\-Ee]/.test(state.raw[p])) p--;
-  if(p>=0 && state.raw[p]==='(' && p>=4 && state.raw.slice(p-4,p)==='root'){
-    const y = state.raw.slice(p+1, state.cursor-1);
-    state.raw = state.raw.slice(0, p-4) + y + state.raw.slice(state.cursor);
-    state.cursor = (p-4) + y.length;
-    return true;
-  }
-  return false;
+  if(state.resultShown) state.editAfterResult=true;
+  state.cursor=bernioCursorStep(state.raw,state.cursor,step);
 }
 // === FRACTION TOGGLE (d/c) v řádku zadávání ===
 // najdi nejbližší zlomek (separátor "∟") obsahující kurzor:
 //   A ∟ B ∟ C  … smíšený (A + B/C)
 //   N ∟ D      … nepravý/pravoúhlý
 function findFractionSpanAroundCursor(src, cursor){
-  const re = /-?\d+(?:\.\d+)?\s*ʟ\s*\d+(?:\s*ʟ\s*\d+)?/g;
+  const re = /[−-]?\d+(?:\.\d+)?\s*[ʟ∟]\s*\d+(?:\s*[ʟ∟]\s*\d+)?/g;
   let m, hit=null;
   while ((m = re.exec(src))){
     const s = m.index, e = s + m[0].length;
@@ -2059,15 +1885,15 @@ function findFractionSpanAroundCursor(src, cursor){
 // přehoď smíšený ↔ nepravý textově (bez závorek a operátorů)
 function toggleFractionText(txt){
   // normalizace mezer kolem ∟
-  const parts = txt.replace(/\s*ʟ\s*/g,' ʟ ').trim().split(/\s*ʟ\s*/);
+  const parts = txt.replace(/−/g,'-').replace(/\s*[ʟ∟]\s*/g,' ʟ ').trim().split(/\s*ʟ\s*/);
 
   if (parts.length === 3){
     // A ∟ B ∟ C  -> (A*C + B) ∟ C
     const A = +parts[0], B = +parts[1], C = +parts[2];
     if (!isFinite(A)||!isFinite(B)||!isFinite(C)||C===0) return txt;
-    const sign = A < 0 ? -1 : 1;     // smíšené číslo nese znamenko v A
+    const sign = parts[0].startsWith('-') ? -1 : 1;     // smíšené číslo nese znamenko v A
     const N = sign*(Math.abs(A)*C + B);
-    return `${N} ∟ ${C}`;
+    return `${N}ʟ${C}`;
   }
   if (parts.length === 2){
     // N ∟ D  ->  W ∟ R ∟ D   (jen když |N| >= D a R>0)
@@ -2080,7 +1906,7 @@ function toggleFractionText(txt){
     const R = n % D;
     if (R === 0) return String(sign*W);  // přesně celé číslo
     const w = sign < 0 ? -W : W;         // znaménko přenes na celé
-    return `${w} ∟ ${R} ∟ ${D}`;
+    return `${w}ʟ${R}ʟ${D}`;
   }
   return txt;
 }
@@ -2098,27 +1924,14 @@ function toggleFractionAtCursor(){
 }
 
 function back(){
-  // 0) smazat celý exponent ^(...) včetně SUPMARK, pokud stojím za ')'
-  if (smartDeleteExponentBlock()){ render(); return; }
-
-  // 0.5) smazat složený token (ln(, log(, sin␠, asin␠, pow10(, …)
-  if (smartDeleteComposite()){ render(); return; }
-
-  // 1) ostatní chytré mazání
-  if (smartDeleteRootComma()){ render(); return; }
-  if (smartDeleteUnit()){ render(); return; }
-
-  if(state.resultShown && !state.editAfterResult){
-    state.resultShown=false; state.resultStr=''; render(); return;
-  }
-  if(state.cursor<=0){ render(); return; }
-
-  // 2) fallback – smaž 1 znak
-  state.raw = state.raw.slice(0,state.cursor-1)+state.raw.slice(state.cursor);
-  state.cursor--; render();
+  if(state.modeStage>0){state.modeStage=0;render();return;}
+  if(state.shift){state.shift=false;state.overwrite=!state.overwrite;render();return;}
+  state.resultShown=false;state.resultStr='';state.editAfterResult=false;
+  state.lastRes=null;state.repeat=null;state.percentSuffix='';state.lastPercentCtx=null;
+  state.exprPrefix='';
+  const next=bernioDeleteStep(state.raw,state.cursor);
+  state.raw=next.raw;state.cursor=next.cursor;render();
 }
-
-
 
 function moveCursor(step){
   moveCursorTokenAware(step);
@@ -2142,7 +1955,7 @@ function __trackACTap(){
 
 function ac(hard=false){
   __trackACTap();
-  state.raw=''; state.cursor=0; if(hard){ state.ans=0; }
+  state.raw=''; state.cursor=0; state.overwrite=false; state.shift=false;state.alpha=false;state.hyp=false;state.waitingSTO=false;state.waitingRCL=false;state.modeStage=0; if(hard){ state.ans=0; }
   state.resultShown=false; state.resultStr=''; state.lastRes=null;
   state.editAfterResult=false; document.getElementById('exprWrap').scrollLeft=0;
   state.percentSuffix=''; state.lastPercentCtx=null;               // <<< přidáno
@@ -2558,7 +2371,7 @@ onPDAll('[data-trig]', el=>{
   else if (state.shift && state.hyp){ raw = 'a' + base + 'h '; } // asinh␠
   else if (state.hyp){ raw = base + 'h '; }                      // sinh␠
   else { raw = base + ' '; }                                     // sin␠
-  state.shift = false;
+  state.shift = false;state.hyp=false;
   insRaw(raw);
 });
 // --- Tlačítko tečky / Ran# ---
@@ -2566,8 +2379,8 @@ onPD(document.getElementById('btnDot'), () => {
   if (state.shift) {
     // SHIFT + Ran# → náhodné číslo 0–1
     clearForNewEntry();
-    const r = Math.random();
-    insRaw(String(r.toFixed(6))); // 6 desetinných míst
+    const r = Math.floor(Math.random()*1000)/1000;
+    state.shift=false;insRaw(r.toFixed(3)); // 6 desetinných míst
   } else {
     // běžný režim → desetinná tečka
     insRaw('.');
@@ -3054,7 +2867,7 @@ function captureRepeat(tokens){
 function normalizeInput(s){
 // nejdřív jen přepisy znaků (mezery zatím NEcháme)
 s = s.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-');
-s = s.replace(/\u2060/g, '');
+s = s.replace(/\u2060/g, '').replace(/∟/g,'ʟ');
 s = s.replace(/RAN#(?!\s*\()/g, 'RAN#()'); // RAN# → RAN#() pokud nemá ( )
 
 // --- tady: nejdřív chyť "sin 60" → sin(60) (mezery nám pomůžou)
@@ -3088,7 +2901,7 @@ s = autoCloseUnary(s);
   let prev;
   do {
     prev = s;
-    s = s.replace(mixRe, (_m, pre, a, b, c) => `${pre}(${a}+(${b})/(${c}))`);
+    s = s.replace(mixRe, (_m, pre, a, b, c) => `${pre}(${a.startsWith('-')?'-':''}(${Math.abs(+a)}+(${b})/(${c})))`);
   } while (prev !== s);
 
   s = s.replace(fracRe, (_m, pre, n, d) => `${pre}((${n})/(${d}))`);
@@ -3280,7 +3093,7 @@ function applyImplicitTrig(s){
     }
 
     // máme atom -> obalíme do závorek
-    out += '(' + s.slice(startAtom, k) + ')';
+    out += '(' + s.slice(j,k).trim() + ')';
     i = k;
   }
   return out;
@@ -3453,7 +3266,7 @@ const map={
   // goniometrie – výstup “zacvakneme” na 0/±1 kvůli plovoucí čárce
   sin:a=>cleanTrig(Math.sin(toRad(a))),
   cos:a=>cleanTrig(Math.cos(toRad(a))),
-  tan:a=>cleanTrig(Math.tan(toRad(a))),
+  tan:a=>Math.abs(Math.cos(toRad(a)))<1e-14?NaN:cleanTrig(Math.tan(toRad(a))),
 
   // inverzní – vstup zacvaknout do [-1,1]; výsledek podle DRG
   asin:a=>fromRad(Math.asin(clampUnit(a))),
@@ -3468,7 +3281,7 @@ const map={
   asinh:a=>Math.asinh(a), acosh:a=>Math.acosh(a), atanh:a=>Math.atanh(a),
 
   log:a=>Math.log10(a), ln:a=>Math.log(a), exp:a=>Math.exp(a),
-  sqrt:a=>Math.sqrt(a), cbrt:a=>Math.cbrt(a), root:(y,x)=>x**(1/y),
+  sqrt:a=>Math.sqrt(a), cbrt:a=>Math.cbrt(a), root:(y,x)=>y===0?NaN:x<0&&Number.isInteger(y)&&Math.abs(y%2)===1?-Math.pow(-x,1/y):x**(1/y),
   abs:a=>Math.abs(a), ceil:a=>Math.ceil(a), floor:a=>Math.floor(a), inv:a=>1/a,
   pow10:a=>10**a, pow:(a,b)=>a**b, nCr:(n,r)=>comb(n,r), nPr:(n,r)=>perm(n,r),
   gcd:(a,b)=>gcd(a,b), lcm:(a,b)=>lcm(a,b), mod:(a,b)=>mod(a,b),
@@ -3497,12 +3310,12 @@ const map={
 }
 
 /* pomocné */
-function fact(n){ n=Math.round(n); if(n<0) return NaN; if(n>170) return Infinity; let r=1; for(let i=2;i<=n;i++) r*=i; return r; }
+function fact(n){ if(!Number.isInteger(n)||n<0) return NaN; if(n>69) return Infinity; let r=1; for(let i=2;i<=n;i++) r*=i; return r; }
 function gcd(a,b){ a=Math.trunc(Math.abs(a)); b=Math.trunc(Math.abs(b)); if(a===0)return b; if(b===0)return a; while(b){ const t=b; b=a%b; a=t; } return a; }
 function lcm(a,b){ a=Math.trunc(a); b=Math.trunc(b); return a&&b?Math.abs(a*b)/gcd(a,b):0; }
 function mod(a,b){ if(b===0) return NaN; return a-b*Math.floor(a/b); }
-function comb(n,r){ n=Math.round(n); r=Math.round(r); if(r<0||n<0||r>n) return NaN; r=Math.min(r,n-r); let num=1,den=1; for(let i=1;i<=r;i++){ num*=n-r+i; den*=i; } return num/den; }
-function perm(n,r){ n=Math.round(n); r=Math.round(r); if(r<0||n<0||r>n) return NaN; let p=1; for(let i=0;i<r;i++) p*=(n-i); return p; }
+function comb(n,r){ if(!Number.isSafeInteger(n)||!Number.isSafeInteger(r)||r<0||n<0||r>n) return NaN; r=Math.min(r,n-r); let num=1,den=1; for(let i=1;i<=r;i++){ num*=n-r+i; den*=i; } return num/den; }
+function perm(n,r){ if(!Number.isSafeInteger(n)||!Number.isSafeInteger(r)||r<0||n<0||r>n) return NaN; let p=1; for(let i=0;i<r;i++) p*=(n-i); return p; }
 function roundSig(x,n=12){ if(!isFinite(x)) return x; if(x===0) return 0; const d=Math.ceil(Math.log10(Math.abs(x))); const p=n-d; const m=10**p; return Math.round(x*m)/m; }
 function stripZeros(s){ return s.replace(/(\.\d*?[1-9])0+$/,'$1').replace(/\.0+$/,'').replace(/^-0$/,'0'); }
 function clampUnit(x, eps=1e-12){
@@ -3653,7 +3466,7 @@ function degToDMS(x){
   return applyDecSepToStr(out);
 }
 
-function dmsToDeg(d,m,s){ const sign=d<0?-1:1; d=Math.abs(d); return sign*(d+m/60+s/3600); }
+function dmsToDeg(d,m,s){ const sign=d<0||Object.is(d,-0)?-1:1; d=Math.abs(d); return sign*(d+m/60+s/3600); }
 // ===== MĚŘENÍ, ZDA SE TEXT VEJDE NA ŘÁDEK VÝSLEDKU =====
 let __measureSpan = null;
 function fitsResultLine(text){
@@ -3952,20 +3765,15 @@ setTimeout(() => {
 /* klávesnice */
 addEventListener('keydown',e=>{
   const k=e.key;
+  if(e.target&&(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||e.target.isContentEditable))return;
+  if(k==='Insert'){e.preventDefault();state.overwrite=!state.overwrite;render();return;}
+  if(k==='Delete'){e.preventDefault();back();return;}
   if(k==='L'){ insRaw('ʟ'); return; }
   if(k==='Enter'){e.preventDefault();evaluate();return;}
   if(k==='Backspace'){e.preventDefault();back();return;}
   if(k==='Escape'){e.preventDefault();ac();return;}
-if (k==='ArrowLeft'){
-  e.preventDefault();
-  if (state.modeStage === 142){ state.modeStage = 141; render(); return; }
-  moveCursor(-1); return;
-}
-if (k==='ArrowRight'){
-  e.preventDefault();
-  if (state.modeStage === 141){ state.modeStage = 142; render(); return; }
-  moveCursor(+1); return;
-}
+if(k==='ArrowLeft'){e.preventDefault();handleArrowLeft();return;}
+if(k==='ArrowRight'){e.preventDefault();handleArrowRight();return;}
 
   if(/^[0-9]$/.test(k)){
     if(state.modeStage>0){ handleMenuChoice(k); }
