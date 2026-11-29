@@ -327,7 +327,7 @@ body.exam-on .calc{
 .botgrid .legend.alpha{color:#ff9eae}
 .pink .legend{color:#594000}
 .pink .legend.alpha{color:#8f2540}
-</style><style>.ce-root{display:inline-flex;align-items:baseline;vertical-align:middle}.ce-root>span{border-top:1.5px solid currentColor;padding:.04em .1em}.ce-root>sup{font-size:.52em;align-self:flex-start}.ce-exp{font-size:.68em;vertical-align:super}#exprWrap,.res{min-height:2em;height:auto;overflow-x:hidden}.ce-frac .ce-frac{font-size:.85em}</style></head>
+</style><style>.ce-root{display:inline-flex;align-items:baseline;vertical-align:middle}.ce-root>span{border-top:1.5px solid currentColor;padding:.04em .1em}.ce-root>sup{font-size:.52em;align-self:flex-start}.ce-exp{font-size:.68em;vertical-align:super}#exprWrap,.res{min-height:2em;height:auto;overflow-x:hidden}.ce-frac .ce-frac{font-size:.85em}</style><style>.ce-overwrite .caret{background:currentColor;width:.5em;opacity:.7}</style></head>
 <body>
 <div class="calc" id="calc">
   <div class="model-top"><b>BERNIO</b><span>82 CE X · TEST</span></div>
@@ -1622,6 +1622,7 @@ function render(){
     }
   }
   calcEl.classList.toggle('shift-on', state.shift);
+  calcEl.classList.toggle('ce-overwrite',ceOverwrite);
 
 
   if(renderModeMenu()){
@@ -1867,6 +1868,34 @@ function stopExamColorCycle(){
   document.documentElement.style.removeProperty('--exam-c2');
 }
 
+
+const ceHistory=[],ceUndo=[];
+let ceHistoryPos=-1,ceOverwrite=false;
+const ceSnapshot=()=>({raw:state.raw,cursor:state.cursor,resultShown:state.resultShown,resultStr:state.resultStr,lastRes:state.lastRes,ceExact:state.ceExact,ans:state.ans,ceAnsTerms:state.ceAnsTerms,editAfterResult:state.editAfterResult,frac:state.frac,fracMixed:state.fracMixed,dmsDisplay:state.dmsDisplay,eng:state.eng,ceEngExp:state.ceEngExp});
+function ceRemember(){
+ const snap=ceSnapshot(),old=ceUndo[ceUndo.length-1];
+ if(old&&old.raw===snap.raw&&old.cursor===snap.cursor&&old.resultShown===snap.resultShown)return;
+ ceUndo.push(snap);if(ceUndo.length>100)ceUndo.shift();ceHistoryPos=-1;
+}
+function ceRestore(snap){Object.assign(state,snap);state.shift=false;state.alpha=false;state.repeat=null;state.modeStage=0;render();}
+function ceUndoEdit(){const snap=ceUndo.pop();if(snap)ceRestore(snap);}
+function ceSaveHistory(){
+ if(state.calcMode!=='COMP'||!state.raw||!state.lastRes)return;
+ const snap=ceSnapshot();const old=ceHistory[ceHistory.length-1];
+ if(!old||old.raw!==snap.raw||old.resultStr!==snap.resultStr){ceHistory.push(snap);if(ceHistory.length>100)ceHistory.shift();}
+ ceHistoryPos=-1;
+}
+function ceBrowseHistory(d){
+ if(!ceHistory.length)return false;
+ if(ceHistoryPos===-1)ceHistoryPos=d<0?ceHistory.length-1:0;
+ else ceHistoryPos=Math.max(0,Math.min(ceHistory.length-1,ceHistoryPos+d));
+ ceRestore(ceHistory[ceHistoryPos]);return true;
+}
+function ceReplayCursor(d){
+ if(!state.resultShown)return false;
+ state.resultShown=false;state.editAfterResult=true;state.cursor=d<0?state.raw.length:0;state.shift=false;render();return true;
+}
+
 function clearForNewEntry(){
  state.percentSuffix = ''; state.lastPercentCtx = null;            // <<< přidáno
   // UI prefix (např. n= po DT) se smaže při nové editaci
@@ -1875,7 +1904,13 @@ function clearForNewEntry(){
     state.resultShown=false; state.resultStr=''; state.raw=''; state.cursor=0;
   }
 }
-function insRaw(txt){ clearForNewEntry(); state.raw=state.raw.slice(0,state.cursor)+txt+state.raw.slice(state.cursor); state.cursor+=txt.length; render(); }
+function insRaw(txt){ clearForNewEntry();
+ const next=state.raw[state.cursor];
+ const protectedChar=next&&(CE_TEMPLATES[next]||next==='¦'||Object.values(CE_TEMPLATES).some(t=>t[0]===next));
+ const skip=ceOverwrite&&txt.length===1&&next&&!protectedChar?1:0;
+ state.raw=state.raw.slice(0,state.cursor)+txt+state.raw.slice(state.cursor+skip);
+ state.cursor+=txt.length;state.shift=false;render();
+}
 
 /* SMART-DEL bloky */
 function smartDeleteUnit(){
@@ -2150,6 +2185,8 @@ function __trackACTap(){
 }
 
 function ac(hard=false){
+  state.shift=false;state.alpha=false;state.modeStage=0;state.waitingSTO=false;state.waitingRCL=false;state.eng=false;state.ceEngExp=null;state.dmsDisplay=false;state.frac=false;ceOverwrite=false;ceHistoryPos=-1;
+  if(hard){ceHistory.length=0;ceUndo.length=0;}
   // V testovací variantě se školní QR režim neaktivuje.
   state.raw=''; state.cursor=0; if(hard){ state.ans=0; state.ceAnsTerms=null; }
   state.resultShown=false; state.resultStr=''; state.lastRes=null;
@@ -2831,8 +2868,9 @@ onPD(qs('#btnEq'), ()=>{
     return;
   }
 
-  // běžné "="
-  if (state.resultShown && !state.editAfterResult && state.repeat){
+  // Opakované = neopakuje automaticky poslední operaci.
+  if(state.resultShown&&!state.editAfterResult)return;
+  if (false && state.resultShown && !state.editAfterResult && state.repeat){
     const sym = prettyOp(state.repeat.op);
     state.raw = 'Ans' + sym + String(state.repeat.rhs);
     state.cursor = state.raw.length;
@@ -4008,7 +4046,7 @@ function updateResultView(){
 function evaluate(){
   try{
         // --- Zachyť jednotku vstupu: DEG (°/DMS), RAD (…r), GRAD (…g)
-    state.ceExact=null;
+    state.ceExact=null;state.eng=false;state.ceEngExp=null;state.dmsDisplay=false;
     const rawTrim = (state.raw || '').trim();
     let srcUnit = null;      // 'DEG' | 'RAD' | 'GRAD' | null
     let evalRaw = rawTrim;   // co skutečně pošleme do parseru
@@ -4083,6 +4121,7 @@ if (hadDMS && state.drg === 'DEG') { state.dmsDisplay = true; }
 state.ceAnsTerms=state.ceExact&&Math.abs(state.ceExact.approx-state.ans)<1e-10*Math.max(1,Math.abs(state.ans))?state.ceExact.terms:null;
 state.editAfterResult = false;
 updateResultView();
+ceSaveHistory();
 
 
   }catch(_){
@@ -4140,6 +4179,8 @@ setTimeout(() => {
 /* klávesnice */
 addEventListener('keydown',e=>{
   const k=e.key;
+  if(k==='ArrowUp'||k==='ArrowDown'){if(ceHasTemplate(state.raw)&&!state.resultShown&&ceMoveFraction(k.slice(5).toLowerCase())){e.preventDefault();return;}if(state.calcMode==='COMP'){e.preventDefault();ceBrowseHistory(k==='ArrowUp'?-1:1);return;}}
+  if((k==='ArrowLeft'||k==='ArrowRight')&&ceReplayCursor(k==='ArrowLeft'?-1:1)){e.preventDefault();return;}
   if(ceHasTemplate(state.raw)&&k.startsWith('Arrow')&&ceMoveFraction(k.slice(5).toLowerCase())){e.preventDefault();return;}
   if(k==='Backspace'&&ceHasTemplate(state.raw)&&ceDeleteFraction()){e.preventDefault();return;}
   if(k==='L'){ ceInsertFraction(); return; }
@@ -4583,6 +4624,7 @@ function endExamScan(){ /* disabled in emulator test */ }
     if(!powered){take(e);if(id==='btnOn'){powered=true;document.querySelector('.display').style.visibility='';ac();}return;}
     if(!panel.hidden){take(e);if(a==='ac'||id==='btnMODE'||id==='btnOn')close();else if(id==='btnEq')choose(selected);else if(id==='btnDpad'){const hit=e.target.id;if(hit==='dpadUp'||hit==='dpadLeft')move(-1);else move(1);}else if(/^\d$/.test(t||'')||id==='btn0')choose(Number(t||0)-1);return;}
     if(state.modeStage>0 && id!=='btnMODE' && id!=='btnOn')return;
+    if(!['btnDpad','btnSHIFT','btnALPHA','btnMODE','btnOn','btnOptn','btnSD'].includes(id)&&!(a==='del'&&(sh||al)))ceRemember();
     if(id==='btnMODE'){take(e);shift();state.modeStage=0;render();sh?setup():main();return;}
     if(id==='btnOn'){take(e);close();state.modeStage=0;state.shift=false;state.alpha=false;ac();return;}
     if(id==='btnOptn'){take(e);shift();sh?note('QR výpočtu – ve vývoji'):opt();return;}
@@ -4594,7 +4636,12 @@ function endExamScan(){ /* disabled in emulator test */ }
     if(id==='btnPow'){take(e);ceInsertTemplate(sh?'⟮':'⟰',!sh);return;}
     if(id==='btnPow3'&&(sh||al)){take(e);insert(':');return;}
     if(id==='btnFracKey'){take(e);ceInsertFraction(sh);return;}
-    if(id==='btnDpad'&&ceHasTemplate(state.raw)){const dir=e.target.id.replace('dpad','').toLowerCase();if(ceMoveFraction(dir)){take(e);return;}}
+    if(id==='btnDpad'){
+ const dir=e.target.id.replace('dpad','').toLowerCase();
+ if((dir==='left'||dir==='right')&&ceReplayCursor(dir==='left'?-1:1)){take(e);return;}
+ if(!state.resultShown&&ceHasTemplate(state.raw)&&ceMoveFraction(dir)){take(e);return;}
+ if(state.calcMode==='COMP'&&(dir==='up'||dir==='down')){take(e);ceBrowseHistory(dir==='up'?-1:1);return;}
+}
     if(a==='del'&&!sh&&!al&&ceHasTemplate(state.raw)&&ceDeleteFraction()){take(e);return;}
     if(id==='btnParR'&&sh){take(e);insert(',');return;}
     if(id==='btnRCLSTO'){take(e);shift();if(sh){show('RECALL',Object.keys(state.memVars).map(k=>[k+' = '+(state.memVars[k]??0),()=>{state.waitingRCL=true;handleAlphaVar(k);}]));}else{state.waitingSTO=true;state.waitingRCL=false;render();}return;}
@@ -4608,11 +4655,11 @@ function endExamScan(){ /* disabled in emulator test */ }
     if(sh&&['7','8','9'].includes(t)){take(e);shift();if(t==='9'){show('RESET',[['Data nastavení',()=>{state.drg='DEG';state.fix=state.sci=null;state.norm=1;state.fracPrefMixed=false;saveNorm();saveFixSci();saveFracPref();ac();}],['Paměť',()=>{Object.keys(state.memVars).forEach(k=>state.memVars[k]=0);state.ans=0;saveVars();ac();}],['Vše – ve vývoji',()=>note('Úplný reset bude doplněn')]]);}else note(t==='7'?'Vědecké konstanty – ve vývoji':'Převody jednotek – ve vývoji');return;}
     if(sh&&['×','÷','+','−'].includes(t)){take(e);shift();if(t==='×'||t==='÷'){if(state.resultShown){state.editAfterResult=true;state.raw='Ans';state.cursor=3;}insRaw(t==='×'?'P':'C');}else insert(t==='+'?'Pol(':'Rec(');return;}
     if(sh&&a==='ac'){take(e);shift();powered=false;document.querySelector('.display').style.visibility='hidden';return;}
-    if(sh&&a==='del'){take(e);shift();note('INS – ve vývoji');return;}
-    if(al&&a==='del'){take(e);alpha();note('UNDO – ve vývoji');return;}
+    if(sh&&a==='del'){take(e);shift();ceOverwrite=!ceOverwrite;render();return;}
+    if(al&&a==='del'){take(e);alpha();ceUndoEdit();return;}
     if(sh&&id==='btnENG'){take(e);shift();note('Posun ENG zpět – ve vývoji');return;}
   },true);
-  window.addEventListener('keydown',e=>{if(!panel.hidden){e.preventDefault();e.stopImmediatePropagation();if(e.key==='Escape')close();else if(e.key==='Enter')choose(selected);else if(e.key==='ArrowDown'||e.key==='ArrowRight')move(1);else if(e.key==='ArrowUp'||e.key==='ArrowLeft')move(-1);else if(/^\d$/.test(e.key))choose(+e.key-1);}},true);
+  window.addEventListener('keydown',e=>{if(panel.hidden&&powered&&!state.modeStage){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){take(e);ceUndoEdit();return;}if(!e.ctrlKey&&!e.metaKey&&(/^[0-9.+\-*/%^(),eL]$/.test(e.key)||['Enter','Backspace','Escape'].includes(e.key)))ceRemember();}if(!panel.hidden){e.preventDefault();e.stopImmediatePropagation();if(e.key==='Escape')close();else if(e.key==='Enter')choose(selected);else if(e.key==='ArrowDown'||e.key==='ArrowRight')move(1);else if(e.key==='ArrowUp'||e.key==='ArrowLeft')move(-1);else if(/^\d$/.test(e.key))choose(+e.key-1);}},true);
 })();
 </script>
 </body>
