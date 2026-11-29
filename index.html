@@ -720,8 +720,8 @@ function handleMenuChoice(digit){
   if([11,115,116,160].includes(state.modeStage)&&['1','2','3'].includes(digit))clearReplay();
   // === NOVÉ MODE stránky ===
   if (state.modeStage === 11){
-    if (digit==='1'){ state.calcMode='COMP'; saveCalcMode(); state.modeStage=0; state.resultShown=false; state.resultStr=''; render(); return true; }
-    if (digit==='2'){ state.calcMode='SD';   saveCalcMode(); state.modeStage=0; state.resultShown=false; state.resultStr=''; render(); return true; }
+    if (digit==='1'){ if(state.calcMode!=='COMP')statClear();state.calcMode='COMP'; saveCalcMode(); state.modeStage=0; state.resultShown=false; state.resultStr=''; render(); return true; }
+    if (digit==='2'){ if(state.calcMode!=='SD')statClear();state.calcMode='SD';   saveCalcMode(); state.modeStage=0; state.resultShown=false; state.resultStr=''; render(); return true; }
     if (digit==='3'){ state.modeStage=115; render(); return true; }
     state.modeStage=0; render(); return true;
   }
@@ -786,6 +786,8 @@ function handleMenuChoice(digit){
     return true;
   }
 if (state.modeStage === 115){
+  if(!['1','2','3'].includes(digit))return true;
+  statClear();for(const k of ['A','B','C','D','E','F','X','Y'])state.memVars[k]=0;saveVars();
   if      (digit==='1') state.regType='Lin';
   else if (digit==='2') state.regType='Log';
   else if (digit==='3') state.regType='Exp';
@@ -795,6 +797,8 @@ if (state.modeStage === 115){
   render(); return true;
 }
 if (state.modeStage === 116){
+  if(!['1','2','3'].includes(digit))return true;
+  statClear();for(const k of ['A','B','C','D','E','F','X','Y'])state.memVars[k]=0;saveVars();
   if      (digit==='1') state.regType='Pwr';
   else if (digit==='2') state.regType='Inv';
   else if (digit==='3') state.regType='Quad';
@@ -2292,7 +2296,7 @@ onPD(qs('#btnENG'),engineeringKey);
 function statWeight(i){return state.statFreq?.[i]??1;}
 function statCount(){return state.statX.reduce((n,x,i)=>n+statWeight(i),0);}
 function statParse(raw){
- if(!raw){const p=state.statLastEntry;if(!p||p.mode!==state.calcMode)throw Error('Data');return {...p,freq:1};}
+ if(!raw){const p=state.statLastEntry;if(!p||p.mode!==state.calcMode)throw Error('Data');return {...p};}
  const pieces=raw.split(';');if(pieces.length>2||pieces.some(x=>!x.trim()))throw Error('Data');
  const freq=pieces.length===2?quickEvalToNumber(pieces[1]):1;
  if(!Number.isSafeInteger(freq)||freq<1||freq>999999999)throw Error('Freq');
@@ -2328,7 +2332,7 @@ onPD(qs('#btnMpm'),()=>{
     const i=Math.floor(state.sdBrowsePos/stride);
     state.statX.splice(i,1);if(stride===3)state.statY.splice(i,1);state.statFreq.splice(i,1);
    }else{
-    const p=statParse(raw);let remaining=p.freq;
+    const p=statParse(raw);let remaining=raw?p.freq:1;
     const matches=state.statX.reduce((n,x,i)=>n+(x===p.x&&(stride===2||state.statY[i]===p.y)?statWeight(i):0),0);
     if(matches<remaining)throw Error('Data');
     for(let i=state.statX.length-1;i>=0&&remaining;i--){
