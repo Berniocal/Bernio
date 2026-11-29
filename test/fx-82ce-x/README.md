@@ -7,13 +7,13 @@ Zdroj kopie: index.html původní aplikace, blob 35cdae4533091e978cd392aa911d691
 
 ## Zásady
 - Neměnit produkční index.html, manifest, sw.js ani rozcestník.
-- Nepřipojovat testovací kopii k produkční zkouškové službě. Zkouškový režim není součástí tohoto emulátoru.
+- Zkouškový režim byl na výslovný požadavek doplněn a používá stejnou službu jako původní Bernio. Během automatizovaných testů výhradně simulovat server; nevytvářet falešné účastníky v ostrých místnostech.
 - Nastavení ukládat odděleně pod bernio82.test.*.
 - Nedokončené funkce neoznačovat za hotové. Nezaručovat shodu výsledků bez testování.
 - Při každém kroku kontrolovat výpočetní jádro, klávesové sekvence a rozložení na mobilu.
 
 ## Stav a plán
-- [x] Samostatná kopie, oddělení lokálních dat, vypnutí registrace původního service workeru a vstupu do zkouškového režimu.
+- [x] Samostatná kopie, oddělení lokálních nastavení, vlastní testovací service worker. Vstup do zkouškového režimu byl později výslovně obnoven (viz etapa 12).
 - [x] První rozložení 47 tlačítek ve správných řadách podle fotografie; české tg a desetinná čárka. Ještě ověřit vizuální detaily proti zařízení.
 - [x] Základní adaptace SHIFT/ALPHA, MENU, OPTN, STO/RECALL, S⇔D, ON/OFF, kombinací a permutací. Ověřit každou sekvenci v prohlížeči.
 - [x] První vnořitelné šablony zlomků, kurzor nahoru/dolů/vlevo/vpravo a základní mazání; přesná racionální aritmetika a součty odmocnin s omezeným rozsahem.
@@ -87,7 +87,7 @@ Soubor `tests.cjs` umožňuje opakovat testy výpočetního jádra příkazem `n
 
 1. Ověřit stránku v prohlížeči a projít fyzické klávesové sekvence: CONST/CONV, MENU 2/3, OPTN, tabulkový editor, RESET, SETUP, S⇔D a historie. Zkontrolovat správnost menu, přepínání obrazovek, zobrazení a návraty AC. Opravit případné chyby před aktivací offline cache.
 2. Dokončit řádkový režim, více výrazů oddělených dvojtečkou, kontrast, formát a stavové indikátory. Přesné výsledky mimo současný rozsah, další detaily statistického editoru a přesná znaménka/chybové stavy.
-3. Vlastní manifest a izolovaný service worker. Žádné sdílení produkční cache nebo zkouškového režimu. QR musí používat skutečný podporovaný formát, jinak zůstat označen jako nedokončený.
+3. Vlastní manifest a izolovaný service worker. Žádné sdílení produkční cache; zkouškový server je na výslovný požadavek společný. QR musí používat skutečný podporovaný formát, jinak zůstat označen jako nedokončený.
 4. Porovnat se skutečnou fx-82CE X, ověřit mobilní dotykové ovládání a případně teprve poté přidat do rozcestníku.
 
 Zdroje: https://dwn.alza.cz/manual/137218 (str. 15–19, 25); https://zenodo.org/records/22826/files/CODATA_Recommended_Values_for_Fundamental_Physical_Constants_2014.pdf ; https://www.nist.gov/pml/special-publication-811/nist-guide-si-appendix-b-conversion-factors/nist-guide-si-appendix-b8 .
@@ -119,3 +119,23 @@ Zdroj: český návod https://dwn.alza.cz/manual/137218, str. 5–10 (formáty, 
 - [ ] Porovnat všechny klávesové sekvence na fyzickém fx-82CE X, zejména INS u složitějšího argumentu, lineární šablony log/root, víceřádkový režim, chybové stavy a přesné limity, ALT/SHIFT, menu statistiky a návraty AC. Výpočetní jádro má stále omezenou přesnou symbolickou podporu (např. obecné mocniny π a složitější odmocniny).
 - [ ] Dokončit lokalizaci menu pro další jazyky a doladit vzhled displeje a ikon. Doplnit porovnávací testy všech konstant a převodů proti přístroji.
 - [ ] Přidat kalkulačku do hlavního rozcestníku až po potvrzení shody a uživatelském ověření.
+
+## Etapa 12 – Bernio Teacher (výslovný požadavek uživatele)
+
+**Implementováno v testovací variantě; živé nasazení s reálnou kamerou a serverem zatím nepotvrzeno.** Zdroj protokolu: původní `index.html` a `teacher.html` repozitáře Berniocal/Bernio. Učitelský vstup: https://bernio.cz/bernio-teacher.
+
+- Pět skutečných po sobě jdoucích stisků AC, mezera nejvýše 1,5 s, otevře kameru a START skener. Vnitřní volání AC, běžné přepínání menu a reset se nepočítají. Po aktivaci testu nelze spustit druhý sken.
+- Stejný formát QR `{payload: JSON.stringify(inner)}`, validace kódu a platnosti, přezdívka, potvrzení připnutí Android / asistovaného přístupu iOS; přihlášení do stejné místnosti přes `api/join` s `{code,name}`, heartbeat `api/beat` 1×/s, události `api/event`.
+- Zachováno zbarvení podle kódu, časovač, detekce skrytí stránky, pagehide, výpadku sítě a změny viewportu/fullscreen. Při porušení se zastaví heartbeat a zablokuje opakované použití tokenu. Tokenová evidence je záměrně společná s původním Bernio (`bernio.exam.usedTokens.v1`); nastavení kalkulačky a offline cache zůstávají oddělené. QR čtečka uvolňuje kameru při ukončení skenu, neslouží k monitoringu žáků.
+- Opraveno rekurzivní volání původního Wake Lock fallbacku, dvojité spuštění při čekání na připojení a závody při zavření kamery. Wake Lock je dostupný jen tam, kde jej dovolí prohlížeč. Potvrzení připnutí je uživatelské, web ho nemůže spolehlivě ověřit ani vynutit; detekce změny viewportu není důkaz podvádění.
+- Učitelský zdroj nyní generuje pouze START QR. Neověřenou cestu END (původní klient akceptoval libovolný END) jsme v nové variantě nepovolili. QR výpočtu Casio přes SHIFT OPTN je samostatná dosud nedokončená funkce.
+- Commity: 87b76d0 (integrace), b25191c (kamera a vstup), 0eecb14 (simulované testy). `node exam-tests.cjs` – 28/28 kontrol v simulovaném prostředí. `node tests.cjs` – 133/133 dosavadních kontrol prošlo po integraci. Žádné skutečné požadavky na ostrý Worker při testech.
+
+### Akceptační test na telefonu
+
+1. Otevřít aktuální testovací verzi online, 5× AC, povolit kameru, naskenovat nový START QR z učitelské stránky (samostatná zkušební místnost, nikoliv skutečný test).
+2. Zadat přezdívku a potvrdit připnutí; ověřit kód/barvu/čas na displeji a zelený stav v Bernio Teacher.
+3. Během testu ověřit výpočty a změny MENU, poté záměrně opustit aplikaci; ověřit červený stav učitele, blokaci a nepoužitelnost stejného QR v obou kalkulačkách ve stejném prohlížeči.
+4. Zopakovat s novým QR při ztrátě sítě nebo změně rozměrů okna. Ověřit, že kamera po skenu neběží a produkční Bernio funguje nezměněné.
+
+Před nasazením pro ostré zkoušky je nutné provést tento end-to-end test. Další nedokončené úkoly z etapy 10 zůstávají v platnosti.
