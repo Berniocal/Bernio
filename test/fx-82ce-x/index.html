@@ -1871,7 +1871,7 @@ function stopExamColorCycle(){
 
 const ceHistory=[],ceUndo=[];
 let ceHistoryPos=-1,ceOverwrite=false;
-const ceSnapshot=()=>({raw:state.raw,cursor:state.cursor,resultShown:state.resultShown,resultStr:state.resultStr,lastRes:state.lastRes,ceExact:state.ceExact,ans:state.ans,ceAnsTerms:state.ceAnsTerms,editAfterResult:state.editAfterResult,frac:state.frac,fracMixed:state.fracMixed,dmsDisplay:state.dmsDisplay,eng:state.eng,ceEngExp:state.ceEngExp});
+const ceSnapshot=()=>({raw:state.raw,cursor:state.cursor,resultShown:state.resultShown,resultStr:state.resultStr,lastRes:state.lastRes,ceExact:state.ceExact,ans:state.ans,ceAnsTerms:state.ceAnsTerms,editAfterResult:state.editAfterResult,frac:state.frac,fracMixed:state.fracMixed,dmsDisplay:state.dmsDisplay,eng:state.eng,ceEngExp:state.ceEngExp,ceFactor:state.ceFactor});
 function ceRemember(){
  const snap=ceSnapshot(),old=ceUndo[ceUndo.length-1];
  if(old&&old.raw===snap.raw&&old.cursor===snap.cursor&&old.resultShown===snap.resultShown)return;
@@ -2185,7 +2185,7 @@ function __trackACTap(){
 }
 
 function ac(hard=false){
-  state.shift=false;state.alpha=false;state.modeStage=0;state.waitingSTO=false;state.waitingRCL=false;state.eng=false;state.ceEngExp=null;state.dmsDisplay=false;state.frac=false;ceOverwrite=false;ceHistoryPos=-1;
+  state.ceFactor=false;state.shift=false;state.alpha=false;state.modeStage=0;state.waitingSTO=false;state.waitingRCL=false;state.eng=false;state.ceEngExp=null;state.dmsDisplay=false;state.frac=false;ceOverwrite=false;ceHistoryPos=-1;
   if(hard){ceHistory.length=0;ceUndo.length=0;}
   // V testovací variantě se školní QR režim neaktivuje.
   state.raw=''; state.cursor=0; if(hard){ state.ans=0; state.ceAnsTerms=null; }
@@ -3099,6 +3099,28 @@ function captureRepeat(tokens){
 }
 /* ===== parser ===== */
 
+
+function cePrimeFactors(n){
+ if(!Number.isSafeInteger(n)||n<2||n>9999999999)throw Error('Math ERROR');
+ const parts=[];let largeCount=0;
+ for(let p=2;p*p<=n;p+=(p===2?1:2)){
+   let k=0;while(n%p===0){n/=p;k++;}
+   if(k){parts.push([p,k]);if(p>999)largeCount+=k;}
+ }
+ if(n>1){parts.push([n,1]);if(n>999)largeCount++;}
+ let rem=1;const output=[];
+ for(const [p,k] of parts){if(p>=1018081||(p>999&&largeCount>=2)){rem*=p**k;}else output.push(String(p)+(k>1?'<sup>'+k+'</sup>':''));}
+ if(rem>1)output.push('('+rem+')');return output.join('×');
+}
+function ceRanInt(a,b,random=Math.random){
+ if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a>b||a< -9999999999||b>9999999999||b-a>=10000000000)throw Error('Math ERROR');
+ return a+Math.floor(random()*(b-a+1));
+}
+function ceEngineeringExponent(x,current,reverse=false){
+ if(!Number.isFinite(x)||x===0)return 0;
+ const base=Math.floor(Math.log10(Math.abs(x))/3)*3;
+ return Math.max(-99,Math.min(99,current==null?(reverse?base+3:base):current+(reverse?3:-3)));
+}
 function ceFracHTML(n,d){return '<span class="ce-frac"><span class="ce-n">'+n+'</span><span class="ce-d">'+d+'</span></span>';}
 
 const CE_TEMPLATES={'«':['»',2],'⟦':['⟧',3],'⟨':['⟩',1],'⟪':['⟫',1],'⟬':['⟭',2],'⟮':['⟯',2],'⟰':['⟱',1],'⟲':['⟳',1]};
@@ -3689,7 +3711,7 @@ const map={
 
   log:a=>Math.log10(a), logb:(b,a)=>Math.log(a)/Math.log(b), ln:a=>Math.log(a), exp:a=>Math.exp(a),
   sqrt:a=>Math.sqrt(a), cbrt:a=>Math.cbrt(a), root:(y,x)=>x**(1/y),
-  abs:a=>Math.abs(a), ceil:a=>Math.ceil(a), floor:a=>Math.floor(a), inv:a=>1/a,
+  RanInt:(a,b)=>ceRanInt(a,b), abs:a=>Math.abs(a), ceil:a=>Math.ceil(a), floor:a=>Math.floor(a), inv:a=>1/a,
   pow10:a=>10**a, pow:(a,b)=>a**b, nCr:(n,r)=>comb(n,r), nPr:(n,r)=>perm(n,r),
   gcd:(a,b)=>gcd(a,b), lcm:(a,b)=>lcm(a,b), mod:(a,b)=>mod(a,b),
   'RAN#':()=>Math.random(), Rnd:a=>roundSig(a,10),
@@ -3751,7 +3773,7 @@ function applyDecSepToStr(s){
   if(!isFinite(x)) return String(x);
   if(x===0) return '0';
   const e=Math.floor(Math.log10(Math.abs(x)));
-  const E=Math.floor(e/3)*3;
+  const E=state.ceEngExp??Math.floor(e/3)*3;
   const m=x/10**E;
   let mant = stripZeros(m.toPrecision(10));
   if (state.decSep===',') mant = mant.replace(/\./g, ',');
@@ -4018,6 +4040,7 @@ function updateResultView(){
 
   if (state.lastRes.type === 'num'){
     // 1) Zformátuj podle zvoleného režimu (Norm/Fix/Sci/…)
+    if(state.ceFactor){state.resultStr=cePrimeFactors(state.lastRes.v);state.resultShown=true;render();return;}
     if(state.frac&&state.ceExact&&Math.abs(state.ceExact.approx-state.lastRes.v)<1e-8*Math.max(1,Math.abs(state.lastRes.v))){
       state.resultStr=ceExactHTML(state.ceExact,state.fracMixed);state.resultShown=true;render();return;
     }
@@ -4046,7 +4069,7 @@ function updateResultView(){
 function evaluate(){
   try{
         // --- Zachyť jednotku vstupu: DEG (°/DMS), RAD (…r), GRAD (…g)
-    state.ceExact=null;state.eng=false;state.ceEngExp=null;state.dmsDisplay=false;
+    state.ceExact=null;state.ceFactor=false;state.eng=false;state.ceEngExp=null;state.dmsDisplay=false;
     const rawTrim = (state.raw || '').trim();
     let srcUnit = null;      // 'DEG' | 'RAD' | 'GRAD' | null
     let evalRaw = rawTrim;   // co skutečně pošleme do parseru
@@ -4630,7 +4653,7 @@ function endExamScan(){ /* disabled in emulator test */ }
     if(id==='btnOptn'){take(e);shift();sh?note('QR výpočtu – ve vývoji'):opt();return;}
     if(id==='btnAbs'){take(e);ceInsertTemplate('⟲');return;}
     if(id==='btnLogBase'){take(e);ceInsertTemplate('⟬');return;}
-    if(id==='btnSD'){take(e);if(wantsAlphaCapture()){handleAlphaVar('Y');return;}shift();fractionToggle(sh);return;}
+    if(id==='btnSD'){take(e);if(wantsAlphaCapture()){handleAlphaVar('Y');return;}shift();state.ceFactor=false;state.eng=false;state.dmsDisplay=false;fractionToggle(sh);return;}
     if(id==='btnInv'&&wantsAlphaCapture()){take(e);handleAlphaVar('C');return;}
     if(id==='btnSqrt'){take(e);ceInsertTemplate(sh?'⟪':'⟨');return;}
     if(id==='btnPow'){take(e);ceInsertTemplate(sh?'⟮':'⟰',!sh);return;}
@@ -4648,8 +4671,9 @@ function endExamScan(){ /* disabled in emulator test */ }
     if(id==='btnAns'&&sh){take(e);insert('%');return;}
     if(id==='btnEXP'&&al){take(e);insert(String(Math.E));return;}
     if(id==='btnDot'&&sh){take(e);insert(String(Math.floor(Math.random()*1000)/1000));return;}
-    if(id==='btnDot'&&al){take(e);alpha();note('RanInt – ve vývoji');return;}
-    if(id==='btnDMSsym'&&sh){take(e);shift();note('Rozklad na prvočísla – ve vývoji');return;}
+    if(id==='btnDot'&&al){take(e);insert('RanInt(');return;}
+    if(id==='btnDMSsym'&&sh){take(e);shift();if(state.resultShown&&state.lastRes?.type==='num'){try{cePrimeFactors(state.lastRes.v);state.ceFactor=!state.ceFactor;state.frac=false;state.eng=false;state.dmsDisplay=false;updateResultView();}catch(_){state.resultStr='CHYBA výpočtu';render();}}return;}
+    if(id==='btnEq'&&state.ceFactor&&!sh){take(e);state.ceFactor=false;updateResultView();return;}
     if(id==='btnEq'&&sh){take(e);shift();if(!state.resultShown||state.editAfterResult)evaluate();if(state.lastRes){state.frac=false;updateResultView();}return;}
     if(id==='btnMpm'&&!al&&!state.waitingSTO&&!state.waitingRCL&&state.calcMode==='COMP'){take(e);shift();const v=state.resultShown?state.ans:quickEvalToNumber(state.raw);if(Number.isFinite(v)){state.memVars.M=(state.memVars.M||0)+(sh?-v:v);saveVars();state.memory=state.memVars.M;state.memOn=!!state.memory;render();}return;}
     if(sh&&['7','8','9'].includes(t)){take(e);shift();if(t==='9'){show('RESET',[['Data nastavení',()=>{state.drg='DEG';state.fix=state.sci=null;state.norm=1;state.fracPrefMixed=false;saveNorm();saveFixSci();saveFracPref();ac();}],['Paměť',()=>{Object.keys(state.memVars).forEach(k=>state.memVars[k]=0);state.ans=0;saveVars();ac();}],['Vše – ve vývoji',()=>note('Úplný reset bude doplněn')]]);}else note(t==='7'?'Vědecké konstanty – ve vývoji':'Převody jednotek – ve vývoji');return;}
@@ -4657,7 +4681,7 @@ function endExamScan(){ /* disabled in emulator test */ }
     if(sh&&a==='ac'){take(e);shift();powered=false;document.querySelector('.display').style.visibility='hidden';return;}
     if(sh&&a==='del'){take(e);shift();ceOverwrite=!ceOverwrite;render();return;}
     if(al&&a==='del'){take(e);alpha();ceUndoEdit();return;}
-    if(sh&&id==='btnENG'){take(e);shift();note('Posun ENG zpět – ve vývoji');return;}
+    if(id==='btnENG'){take(e);shift();if(!state.resultShown)evaluate();if(state.lastRes?.type==='num'){state.ceFactor=false;state.frac=false;state.dmsDisplay=false;state.ceEngExp=ceEngineeringExponent(state.lastRes.v,state.eng?state.ceEngExp:null,sh);state.eng=true;updateResultView();}return;}
   },true);
   window.addEventListener('keydown',e=>{if(panel.hidden&&powered&&!state.modeStage){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){take(e);ceUndoEdit();return;}if(!e.ctrlKey&&!e.metaKey&&(/^[0-9.+\-*/%^(),eL]$/.test(e.key)||['Enter','Backspace','Escape'].includes(e.key)))ceRemember();}if(!panel.hidden){e.preventDefault();e.stopImmediatePropagation();if(e.key==='Escape')close();else if(e.key==='Enter')choose(selected);else if(e.key==='ArrowDown'||e.key==='ArrowRight')move(1);else if(e.key==='ArrowUp'||e.key==='ArrowLeft')move(-1);else if(/^\d$/.test(e.key))choose(+e.key-1);}},true);
 })();
