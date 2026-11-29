@@ -498,7 +498,21 @@ box.innerHTML = `
 
 
 const qs=s=>document.querySelector(s);
-function onPD(el, fn){ if(!el) return; el.addEventListener('pointerdown', ()=>{if(state.examLocked||Exam.state.joining||QR.running)return;if(el.dataset.act!=='ac')__acTapCount=0;fn();}, {passive:true}); }
+const calcKeyActions=new Map();
+function runCalcKey(el){
+ if(!el||state.examLocked||Exam.state.joining||QR.running)return;
+ if(el.dataset.act!=='ac')__acTapCount=0;
+ const id=el.id,d=el.dataset;
+ const variable=/^(btnNeg|btnDMSsym|btnHYP|btnParR|btnComma|btnMpm)$/.test(id)||!!d.trig;
+ const modifier=id==='btnSHIFT'||id==='btnALPHA'||id==='btnRCLSTO';
+ if(!modifier&&!variable){state.waitingSTO=false;state.waitingRCL=false;}
+ if(!modifier&&!variable&&id!=='btnPolRec'&&d.fn!=='ln')state.alpha=false;
+ const shifted=/^(btnMODE|btnInv|btnComb|btnPolRec|btnPow3|btnFracKey|btnPow|btnHYP|btnRCLSTO|btnENG|btnMpm|btnComma|btnDot|btn0|btnEXP|btnAns|btnEq)$/.test(id)||!!d.trig||!!d.fn||d.act==='del'||((d.ins==='1'||d.ins==='2')&&state.calcMode!=='COMP');
+ if(!modifier&&!shifted)state.shift=false;
+ for(const fn of calcKeyActions.get(el)||[])fn();
+ render();
+}
+function onPD(el,fn){if(!el)return;if(!calcKeyActions.has(el)){calcKeyActions.set(el,[]);el.addEventListener('pointerdown',()=>runCalcKey(el),{passive:true});}calcKeyActions.get(el).push(fn);}
 function onPDAll(sel,fn){ document.querySelectorAll(sel).forEach(el=>onPD(el,()=>fn(el))); }
 /* === autopřizpůsobení výšce v ne-fullscreenu === */
 const calcBox = document.getElementById('calc');
@@ -1481,6 +1495,7 @@ function prettySegments(raw){
      add(html,t.length,'function');continue;
    }
    const ch=raw[i];
+   if('ᴄᴘᵣ'.includes(ch)){add(ch==='ᴄ'?'C':ch==='ᴘ'?'P':'√',1,'operator');continue;}
    if('ᴰᴿᴳ'.includes(ch)){add(ch==='ᴰ'?'°':ch==='ᴿ'?'r':'g',1,'angle');continue;}
    if(/\s/.test(ch)){
      if(segs.length){segs.at(-1).len++;i++;}else add('',1,'hidden');
@@ -1932,6 +1947,7 @@ onPD(qs('#btnSHIFT'), ()=>{
     return; 
   }
   state.shift = !state.shift;
+  state.alpha=false;state.waitingSTO=false;state.waitingRCL=false;
   render();
 });
 onPD(qs('#btnALPHA'), ()=>{
@@ -1944,6 +1960,7 @@ onPD(qs('#btnALPHA'), ()=>{
   // přepnout ALPHA; pokud nově zapnuto, vypneme SHIFT (ať jsou výlučné)
   state.alpha = !state.alpha;
   if (state.alpha) state.shift = false;
+  state.waitingSTO=false;state.waitingRCL=false;
   render();
 });
 
@@ -2058,8 +2075,8 @@ onPD(qs('#btnInv'), ()=>{
 
 
 
-function insertCP(op){ if(state.resultShown && !state.editAfterResult) return; if(state.cursor===0 || !/[0-9]/.test(state.raw[state.cursor-1])) return; insRaw(op); }
-onPD(qs('#btnComb'),()=>{ if(state.shift){ state.shift=false; insertCP('P'); } else insertCP('C'); });
+function insertCP(op){opAfterResult(op);}
+onPD(qs('#btnComb'),()=>{ if(state.shift){ state.shift=false; insertCP('ᴘ'); } else insertCP('ᴄ'); });
 
 onPD(qs('#btnPolRec'),()=>{ if(state.alpha&&!state.waitingSTO&&!state.waitingRCL){state.alpha=false;insRaw(':');return;} clearForNewEntry(); if(state.shift){ state.shift=false; insRaw('Rec(');} else insRaw('Pol('); });
 onPD(qs('#btnPow3'),()=>{
@@ -2141,10 +2158,7 @@ onPD(qs('#btnPow2'),()=>{
 onPD(qs('#btnPow'), ()=>{ 
   if(state.shift){
     state.shift=false;
-    let i=state.cursor-1,start=i+1; while(i>=0&&/[0-9.]/.test(state.raw[i])) i--; start=i+1;
-    const y=state.raw.slice(start,state.cursor);
-    if(y){ state.raw=state.raw.slice(0,start)+state.raw.slice(state.cursor); state.cursor=start; insRaw('root('+y+','); }
-    else  insRaw('root(');
+    opAfterResult('ᵣ');
   }else{ opAfterResult('^'); }
 });
 onPD(qs('#btnHYP'), ()=>{
@@ -2207,6 +2221,7 @@ onPD(qs('#btnDMSsym'),()=>{
 
 onPD(qs('#btnRCLSTO'), ()=>{
   // SHIFT + RCL = STO (čekám na A..F/X/Y/M)
+  state.alpha=false;state.hyp=false;
   if (state.shift){
     state.shift=false;           // zhasne SHIFT
     state.waitingSTO = true;     // rozsvítí se STO
@@ -2316,8 +2331,7 @@ onPD(document.getElementById('btnDot'), () => {
   if (state.shift) {
     // SHIFT + Ran# → náhodné číslo 0–1
     clearForNewEntry();
-    const r = Math.floor(Math.random()*1000)/1000;
-    state.shift=false;insRaw(r.toFixed(3)); // 6 desetinných míst
+    state.shift=false;insRaw('RAN#');
   } else {
     // běžný režim → desetinná tečka
     insRaw('.');
@@ -2420,6 +2434,7 @@ function handleAlphaVar(L){
 
     if (!isFinite(val)) {
       // chyba → ukaž Error a nic neukládej
+      state.lastRes=null;state.repeat=null;state.editAfterResult=false;
       state.resultShown = true;
       state.resultStr = 'Error';
       render();
@@ -2434,8 +2449,9 @@ function handleAlphaVar(L){
     state.lastRes = { type: 'num', v: +val };
     state.resultShown = true;
     state.percentSuffix = '';
-    state.raw = (state.raw || '') + '→' + L;   // jen pro zobrazení
+    state.raw = L;state.exprPrefix=''; // keep REPLAY and subsequent evaluation valid
     state.cursor = state.raw.length;
+    state.editAfterResult=false;state.repeat=null;state.multiQueue=[];state.lastPercentCtx=null;
     updateResultView();                         // vyrenderuje 11 podle formátu
     return;
   }
@@ -2446,6 +2462,7 @@ function handleAlphaVar(L){
     state.waitingSTO = false;
     state.alpha = false;
 
+    if(state.raw.trim()&&(!state.resultShown||state.editAfterResult)){insRaw(L);return;}
     const v = state.memVars[L]??0;
     if (!isFinite(+(v??0))){
       state.resultShown = true;
@@ -2458,8 +2475,8 @@ function handleAlphaVar(L){
     state.lastRes = { type:'num', v:+v };
     state.resultShown = true;
     state.percentSuffix = '';
-    state.raw = L + '=';
-    state.cursor = state.raw.length;
+    state.raw = L;state.exprPrefix='';
+    state.cursor = state.raw.length;state.editAfterResult=false;state.repeat=null;state.multiQueue=[];state.lastPercentCtx=null;
     state.ans=+v;updateResultView();
     return;
   }
@@ -2814,9 +2831,7 @@ s = autoCloseUnary(s);
   // Ans, π
   // Constants are tokenized separately, preserving implicit multiplication and EXP.
 
-  // nCr / nPr
-  s = s.replace(/(-?\d+(?:\.\d+)?)C(-?\d+(?:\.\d+)?)/g,'nCr($1,$2)');
-  s = s.replace(/(-?\d+(?:\.\d+)?)P(-?\d+(?:\.\d+)?)/g,'nPr($1,$2)');
+  // Combination/permutation keys use distinct tokens, never the ALPHA C variable.
 
   return s;
 }
@@ -3073,7 +3088,7 @@ function tokenize(s){
     if(/^[A-FXYM]$/.test(c)){t.push({type:'id',value:c});i++;continue;}
     if(lettr(c)){ let j=i+1, id=c; while(j<s.length&&/[A-Za-z0-9_#]/.test(s[j])) id+=s[j++]; t.push({type:'id',value:id}); i=j; continue; }
     if(c==='('||c===')'||c===','){ t.push({type:c}); i++; continue; }
-    if(c==='+'||c==='-'||c==='*'||c==='/'||c==='^'){ t.push({type:'op',op:c}); i++; continue; }
+    if(c==='+'||c==='-'||c==='*'||c==='/'||c==='^'||c==='ᴄ'||c==='ᴘ'||c==='ᵣ'){ t.push({type:'op',op:c}); i++; continue; }
     if(s.startsWith('⁻¹',i)){t.push({type:'post',op:'reciprocal'});i+=2;continue;}
     if(c==='²'||c==='³'){t.push({type:'post',op:c==='²'?'square':'cube'});i++;continue;}
     if(c==='!'||c==='%'){ t.push({type:'post',op:c}); i++; continue; }
@@ -3097,7 +3112,7 @@ function substituteVars(tokens){
 
 function toRPN(tokens){
   const out=[], ops=[], argc=[];
-  const prec={'unary-':4,'^':6,'implicit':5,'*':3,'/':3,'mod':3,'+':2,'-':2,'!':8,'%post':8,'square':8,'cube':8,'reciprocal':8};
+  const prec={'unary-':4,'^':6,'ᵣ':6,'implicit':5,'ᴄ':3.5,'ᴘ':3.5,'*':3,'/':3,'mod':3,'+':2,'-':2,'!':8,'%post':8,'square':8,'cube':8,'reciprocal':8};
   const right={};
   let prev='start';
   for(const t of tokens){
@@ -3211,7 +3226,7 @@ const map={
       if(t.op==='!'){ push(fact(take())); continue; }
       if(t.op==='%post'){ push(take()/100); continue; }
       const b=take(), a=take();
-      push(t.op==='+'?a+b:t.op==='-'?a-b:(t.op==='*'||t.op==='implicit')?a*b:t.op==='/'?a/b:t.op==='^'?power(a,b):mod(a,b));
+      push(t.op==='+'?a+b:t.op==='-'?a-b:(t.op==='*'||t.op==='implicit')?a*b:t.op==='/'?a/b:t.op==='^'?power(a,b):t.op==='ᵣ'?map.root(a,b):t.op==='ᴄ'?comb(a,b):t.op==='ᴘ'?perm(a,b):mod(a,b));
       continue;
     }
     if(t.type==='func'){ const fn=Object.prototype.hasOwnProperty.call(map,t.name)?map[t.name]:null;if(!fn||t.argc!==fn.length)throw Error('Chybný počet argumentů');const args=[]; for(let i=0;i<t.argc;i++) args.unshift(take()); push(fn(...args)); continue; }
@@ -3632,10 +3647,15 @@ addEventListener('keydown',e=>{
   if(state.examLocked||Exam.state.joining||QR.running){if(!e.target||! /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))e.preventDefault();return;}
   if(e.target&&(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||e.target.isContentEditable))return;
   if(k==='Insert'){e.preventDefault();state.overwrite=!state.overwrite;render();return;}
-  if(k==='Delete'){e.preventDefault();back();return;}
+  const keyEl=(id)=>document.getElementById(id);
+  const pcVars={A:'btnNeg',B:'btnDMSsym',C:'btnHYP',D:'trig:sin',E:'trig:cos',F:'trig:tan',X:'btnParR',Y:'btnComma',M:'btnMpm'};
+  const varKey=pcVars[k.toUpperCase()];
+  if(wantsAlphaCapture()&&varKey&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.preventDefault();runCalcKey(varKey.startsWith('trig:')?qs('[data-trig="'+varKey.slice(5)+'"]'):keyEl(varKey));return;}
+  if(k==='F2'||k==='F3'){e.preventDefault();if(!e.repeat)runCalcKey(keyEl(k==='F2'?'btnSHIFT':'btnALPHA'));return;}
+  if(k==='Delete'){e.preventDefault();runCalcKey(qs('[data-act="del"]'));return;}
   if(k==='L'){ insRaw('ʟ'); return; }
-  if(k==='Enter'){e.preventDefault();equalsKey();return;}
-  if(k==='Backspace'){e.preventDefault();back();return;}
+  if(k==='Enter'){e.preventDefault();runCalcKey(keyEl('btnEq'));return;}
+  if(k==='Backspace'){e.preventDefault();runCalcKey(qs('[data-act="del"]'));return;}
   if(k==='Escape'){e.preventDefault();if(!e.repeat)ac(false,true);return;}
 if(k==='ArrowLeft'){e.preventDefault();handleArrowLeft();return;}
 if(k==='ArrowRight'){e.preventDefault();handleArrowRight();return;}
@@ -3643,20 +3663,16 @@ if(k==='ArrowUp'||k==='ArrowDown'){e.preventDefault();handleArrowSD(k==='ArrowUp
 if(k===':'){insRaw(':');return;}
 
   if(/^[0-9]$/.test(k)){
-    if(state.modeStage>0){ handleMenuChoice(k); }
-    else { insRaw(k); }
+    e.preventDefault();runCalcKey(k==='0'?keyEl('btn0'):qs('[data-ins="'+k+'"]'));
     return;
   }
 
- if(k==='('||k===')'||k===','||k===';'||k==='.'){insRaw(k);return;}
+ if(k==='('||k===')'||k===','||k==='.'||k===';'){e.preventDefault();if(k===';'){state.shift=true;runCalcKey(keyEl('btnComma'));}else runCalcKey(keyEl(k==='('?'btnParL':k===')'?'btnParR':k===','?'btnComma':'btnDot'));return;}
 if(k==='%'){ insRaw('%'); handlePercentImmediate(); return; }
 
-  if(k==='^'){opAfterResult('^');return;}
-  if(k==='+'){opAfterResult('+');return;}
-  if(k==='-'){opAfterResult('−');return;}
-  if(k==='*'){opAfterResult('×');return;}
-  if(k==='/'){opAfterResult('÷');return;}
-  if(k==='e'){insRaw('E');return;}
+  if(k==='^'){e.preventDefault();runCalcKey(keyEl('btnPow'));return;}
+  if('+-*/'.includes(k)&&k.length===1){e.preventDefault();runCalcKey(qs('[data-ins="'+({'+':'+','-':'−','*':'×','/':'÷'}[k])+'"]'));return;}
+  if(k==='e'||k==='E'){e.preventDefault();runCalcKey(keyEl('btnEXP'));return;}
 });
 </script>
 
