@@ -764,7 +764,7 @@ function handleMenuChoice(digit){
       return true;
     }
     if (digit==='3'){
-      clearStatMem();
+      clearAllMemory();clearStatMem();
       applyModeDefaults();
       state.modeStage=0; state.shift=false;
       ac(false);
@@ -1585,7 +1585,7 @@ function render(){
   bHyp.classList.toggle('on',state.hyp);
   bENG.classList.toggle('on',state.eng);
   bDMS.classList.toggle('on',state.dmsDisplay);
-  bMem.classList.toggle('on',state.memOn);
+  bMem.classList.toggle('on',Number(state.memVars.M)!==0&&Number.isFinite(Number(state.memVars.M)));
   if (bFIX) bFIX.classList.toggle('on', state.fix != null);
   if (bSCI) bSCI.classList.toggle('on', state.sci != null);
   if (bSTO) {
@@ -2288,7 +2288,7 @@ onPD(qs('#btnMpm'), ()=>{
   if (!state.shift && !state.alpha && (state.calcMode === 'SD' || state.calcMode === 'REG')) {
     try{
       const raw = (state.raw||'').trim();
-      const v = raw ? evalRPN(toRPN(tokenize(raw))) : state.ans;
+      const v = raw ? quickEvalToNumber(raw) : state.ans;
       if (!Number.isFinite(v)) throw new Error('bad');
 
       if (state.calcMode === 'SD') {
@@ -2298,7 +2298,7 @@ onPD(qs('#btnMpm'), ()=>{
         state.exprPrefix='n=';
         state.ans = +state.statX.length;
         state.lastRes = { type:'num', v:+state.statX.length };
-        state.resultStr = formatNum(+state.statX.length);
+        state.resultStr = String(state.statX.length);
         state.resultShown = true;
         updateResultView();
         return;
@@ -2309,8 +2309,8 @@ onPD(qs('#btnMpm'), ()=>{
       if (raw.includes(',')) {
         const parts = raw.split(',');
         if (parts.length>=2){
-          x = evalRPN(toRPN(tokenize(parts[0].trim())));
-          y = evalRPN(toRPN(tokenize(parts.slice(1).join(',').trim())));
+          x = quickEvalToNumber(parts[0].trim());
+          y = quickEvalToNumber(parts.slice(1).join(',').trim());
         }
       }
       if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('bad');
@@ -2323,15 +2323,15 @@ onPD(qs('#btnMpm'), ()=>{
       state.exprPrefix='n=';
       state.ans = +state.statX.length;
       state.lastRes = { type:'num', v:+state.statX.length };
-      state.resultStr = formatNum(+state.statX.length);
+      state.resultStr = String(state.statX.length);
       state.resultShown = true;
       updateResultView();
       return;
 
     }catch(e){
-      state.resultStr='Error';
+      state.lastRes=null;state.resultStr='Error';
       state.resultShown=true;
-      updateResultView();
+      render();
       return;
     }
   }
@@ -2345,18 +2345,19 @@ onPD(qs('#btnMpm'), ()=>{
       render();
       return;
     }
-    state.M = 0;
+    state.memVars.M=0;saveVars();
     state.resultStr=''; state.resultShown=false;
     render();
     return;
   }
 
-  // ALPHA: M
-  handleAlphaVar('M');
+  // ALPHA / STO / RCL select M; unmodified M+ accumulates a value.
+  if(wantsAlphaCapture()){handleAlphaVar('M');return;}
+  addIndependentMemory();
 });
 
 
-onPDAll('[data-fn]', el=>{ clearForNewEntry(); const f=el.dataset.fn; if(f==='log'){ if(state.shift){ state.shift=false; insRaw('pow10('); } else insRaw('log('); } if(f==='ln'){ if(state.shift){ state.shift=false; insRaw('exp('); } else insRaw('ln('); }});
+onPDAll('[data-fn]', el=>{ const f=el.dataset.fn;if(f==='ln'&&state.alpha&&!state.waitingSTO&&!state.waitingRCL){state.alpha=false;insRaw('e');return;} clearForNewEntry(); if(f==='log'){ if(state.shift){ state.shift=false; insRaw('pow10('); } else insRaw('log('); } if(f==='ln'){ if(state.shift){ state.shift=false; insRaw('exp('); } else insRaw('ln('); }});
 
 onPDAll('[data-trig]', el=>{
   const base = el.dataset.trig;
@@ -2452,6 +2453,15 @@ function splitLastSimpleAB(raw){
 }
 
 // rychlé vyhodnocení libovolného kousku výrazu (vrací číslo nebo NaN)
+function addIndependentMemory(){
+ const v=state.resultShown&&!state.editAfterResult&&state.lastRes?.type==='num'?state.lastRes.v:
+   state.raw.trim()?quickEvalToNumber(state.raw):state.ans;
+ const next=(Number(state.memVars.M)||0)+v;
+ if(!Number.isFinite(v)||!Number.isFinite(next)||Math.abs(next)>=1e100){state.lastRes=null;state.resultShown=true;state.resultStr='Error';render();return false;}
+ state.memVars.M=next;saveVars();state.ans=v;state.lastRes={type:'num',v};
+ state.editAfterResult=false;state.repeat=null;state.percentSuffix='';updateResultView();return true;
+}
+function clearAllMemory(){for(const k of Object.keys(state.memVars))state.memVars[k]=0;saveVars();state.memory=0;state.memOn=false;state.statX=[];state.statY=[];state.sdBrowsePos=null;}
 function quickEvalToNumber(expr){
   try{
     const norm = normalizeInput(expr);
@@ -2471,7 +2481,7 @@ function handleAlphaVar(L){
     state.alpha = false;
 
     // vyhodnoť aktuální výraz na číslo (NaN při chybě)
-    const val = quickEvalToNumber(state.raw);
+    const val = state.resultShown&&!state.editAfterResult&&state.lastRes?.type==='num'?state.lastRes.v:quickEvalToNumber(state.raw);
 
     if (!isFinite(val)) {
       // chyba → ukaž Error a nic neukládej
@@ -2483,7 +2493,7 @@ function handleAlphaVar(L){
 
     // ulož a perzistuj
     state.memVars[L] = +val;
-    saveVars();
+    state.ans=+val;saveVars();
 
     // zobraz "vstup → L" a číslo ve výsledku
     state.lastRes = { type: 'num', v: +val };
@@ -2501,8 +2511,8 @@ function handleAlphaVar(L){
     state.waitingSTO = false;
     state.alpha = false;
 
-    const v = state.memVars[L];
-    if (v == null || !isFinite(+v)){
+    const v = state.memVars[L]??0;
+    if (!isFinite(+(v??0))){
       state.resultShown = true;
       state.resultStr = 'Error';
       state.raw = L + '=';
@@ -2515,7 +2525,7 @@ function handleAlphaVar(L){
     state.percentSuffix = '';
     state.raw = L + '=';
     state.cursor = state.raw.length;
-    updateResultView();
+    state.ans=+v;updateResultView();
     return;
   }
 
@@ -2561,10 +2571,7 @@ onPD(qs('#btnEq'), ()=>{
     const pc = state.pendingClr;
     state.pendingClr = null;
 
-    if (pc === 'Mcl'){
-      state.statX=[]; state.statY=[];
-      state.sdBrowsePos=null;
-    }
+    if (pc === 'Mcl'){clearAllMemory();}
     // vyčisti displej
     state.exprPrefix='';
     state.raw=''; state.cursor=0;
@@ -2914,7 +2921,7 @@ s = autoCloseUnary(s);
 
   // Ans, π
   s = s.replace(/Ans/g, String(state.ans))
-       .replace(/π/g,   String(Math.PI));
+       .replace(/π/g,   String(Math.PI)).replace(/(?<![A-Za-z0-9.])e(?![A-Za-z0-9])/g,String(Math.E));
 
   // DMS převody
   s = s.replace(
@@ -3194,7 +3201,7 @@ function tokenize(s){
 function substituteVars(tokens){
   for (const t of tokens){
     if (t.type==='id' && /^[A-FXYM]$/.test(t.value)){
-      const v = state.memVars[t.value];
+      const v = state.memVars[t.value]??0;
       // nenastavené: necháme NaN, aby šel chytit v eval (Error)
       t.type = 'num';
       t.value = (v==null ? NaN : +v);
@@ -3661,9 +3668,11 @@ toks = substituteVars(toks);
 const rpn = toRPN(toks);
 
     let res    = evalRPN(rpn);
+    if(typeof res==='number'&&(!Number.isFinite(res)||Math.abs(res)>=1e100))throw Error('Math Error');
+    if(res&&res.t==='pair'&&(!Number.isFinite(res.a)||!Number.isFinite(res.b)))throw Error('Math Error');
 
     if(res && res.t==='pair'){
-      state.ans=NaN; state.lastRes={type:'pair',a:+res.a,b:+res.b}; state.repeat=null;
+      state.memVars.X=res.a;state.memVars.Y=res.b;saveVars();state.ans=res.a; state.lastRes={type:'pair',a:+res.a,b:+res.b}; state.repeat=null;
     }else if(res && res.t==='dms'){
       state.ans=+res.v; state.lastRes={type:'num',v:+res.v}; state.dmsDisplay=true; state.repeat=null;
     }else{
