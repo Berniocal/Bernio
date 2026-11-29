@@ -327,7 +327,7 @@ body.exam-on .calc{
 .botgrid .legend.alpha{color:#ff9eae}
 .pink .legend{color:#594000}
 .pink .legend.alpha{color:#8f2540}
-</style><style>.ce-root{display:inline-flex;align-items:baseline;vertical-align:middle}.ce-root>span{border-top:1.5px solid currentColor;padding:.04em .1em}.ce-root>sup{font-size:.52em;align-self:flex-start}.ce-exp{font-size:.68em;vertical-align:super}#exprWrap,.res{min-height:2em;height:auto;overflow-x:hidden}.ce-frac .ce-frac{font-size:.85em}</style><style>.ce-overwrite .caret{background:currentColor;width:.5em;opacity:.7}</style><style>#ceGrid{position:absolute;inset:15px 3px 3px;background:var(--lcd);color:var(--lcd-text);z-index:2;overflow:auto;padding:2px;font:13px ui-monospace,monospace}#ceGrid[hidden]{display:none}#ceGrid table{width:100%;border-collapse:collapse;table-layout:fixed}#ceGrid th,#ceGrid td{border:1px solid #87978b;text-align:right;padding:2px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#ceGrid th:first-child{width:2em}#ceGrid td.sel{background:#263b30;color:white}#ceGrid .ce-entry{position:sticky;bottom:0;background:var(--lcd);border-top:1px solid #789080;min-height:1em;font-size:13px}#ceGrid .ce-stat-value{display:flex;justify-content:space-between;padding:1px 5px}</style></head>
+</style><style>.ce-root{display:inline-flex;align-items:baseline;vertical-align:middle}.ce-root>span{border-top:1.5px solid currentColor;padding:.04em .1em}.ce-root>sup{font-size:.52em;align-self:flex-start}.ce-exp{font-size:.68em;vertical-align:super}#exprWrap,.res{min-height:2em;height:auto;overflow-x:hidden}.ce-frac .ce-frac{font-size:.85em}</style><style>.ce-overwrite .caret{background:currentColor;width:.5em;opacity:.7}</style><style>#ceGrid{position:absolute;inset:15px 3px 3px;background:var(--lcd);color:var(--lcd-text);z-index:2;overflow:auto;padding:2px;font:13px ui-monospace,monospace}#ceGrid[hidden]{display:none}#ceGrid table{width:100%;border-collapse:collapse;table-layout:fixed}#ceGrid th,#ceGrid td{border:1px solid #87978b;text-align:right;padding:2px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#ceGrid th:first-child{width:2em}#ceGrid td.sel{background:#263b30;color:white}#ceGrid .ce-entry{position:sticky;bottom:0;background:var(--lcd);border-top:1px solid #789080;min-height:1em;font-size:13px}#ceGrid .ce-stat-value{display:flex;justify-content:space-between;padding:1px 5px}</style><style>.res{width:100%;min-width:0;font-weight:600}.display{min-height:122px}.ce-line #exprWrap{white-space:normal;overflow:auto;max-height:4.6em;font-size:clamp(16px,4.7vw,22px)}.ce-line #expr{white-space:pre-wrap;overflow-wrap:anywhere}.ce-line.ce-small #exprWrap{font-size:clamp(12px,3.8vw,16px);max-height:6.9em}.ce-line .res{font-size:clamp(16px,4.7vw,22px)}.badge{font-size:10px}.badges{gap:5px}.ce-line.ce-overwrite .caret{height:.3em}</style></head>
 <body>
 <div class="calc" id="calc">
   <div class="model-top"><b>BERNIO</b><span>82 CE X · TEST</span></div>
@@ -336,8 +336,8 @@ body.exam-on .calc{
     <div id="exprWrap"><div id="expr"></div></div>
     <div class="line2">
       <div class="badges">
-        <span class="badge auto" id="bShift">SHIFT</span>
-        <span class="badge auto" id="bAlpha">ALPHA</span>
+        <span class="badge auto" id="bShift">S</span>
+        <span class="badge auto" id="bAlpha">A</span><span class="badge auto" id="bMath">Math</span><span class="badge auto" id="bDisp">Disp</span><span class="badge auto" id="bIns">INS</span>
         <span class="badge auto" id="bHyp">HYP</span>
         <span class="badge always" id="bDRG">DEG</span>
         <span class="badge auto" id="bMode"></span>
@@ -1583,7 +1583,7 @@ if (raw[i] === '^' && raw[i+1] === '(') {
   : ch==='.' ? (state.decSep===',' ? ',' : '.')
   : ch;
 
-    push(pretty,1); i++;
+    push(ch==='ʟ'?'┘':ch==='\n'?'<br>':pretty,1); i++;
   }
   return segs;
 }
@@ -1613,11 +1613,16 @@ function render(){
 }
 
 
-  bDRG.textContent=state.drg;
+  bDRG.textContent=({DEG:'D',RAD:'R',GRAD:'G'})[state.drg]||state.drg;
+  document.getElementById('bMath').classList.toggle('on',!state.ceLine);
+  document.getElementById('bDisp').classList.toggle('on',!!(state.ceMulti&&state.ceMulti.index<state.ceMulti.parts.length-1));
+  document.getElementById('bIns').classList.toggle('on',ceWrapNext);
+  calcEl.classList.toggle('ce-line',!!state.ceLine);
+  resEl.classList.remove('mode');
   if (bMode){
     const m = (state.calcMode||'COMP');
-    if (m==='SD' || m==='REG'){
-      bMode.textContent = m;
+    if (m==='SD' || m==='REG'||m==='CESTAT'||m==='CETABLE'){
+      bMode.textContent = m==='CESTAT'?'STAT':m==='CETABLE'?'TABLE':m;
       bMode.classList.add('on');
     } else {
       bMode.textContent = '';
@@ -1648,10 +1653,10 @@ function render(){
   }
 
   for(const s of segs){
-    if(!placed && state.cursor<=count){ out+='<span class="caret">_</span>'; placed=true; }
+    if(!placed && state.cursor<=count&&!state.resultShown){ out+='<span class="caret">_</span>'; placed=true; }
     out+=s.html; count+=s.len;
   }
-  if(!placed) out+='<span class="caret">_</span>';
+  if(!placed&&!state.resultShown) out+='<span class="caret">_</span>';
   exprEl.innerHTML = out;
 
   resEl.innerHTML = state.resultShown ? state.resultStr : '';
@@ -1880,7 +1885,7 @@ function ceRemember(){
  if(old&&old.raw===snap.raw&&old.cursor===snap.cursor&&old.resultShown===snap.resultShown)return;
  ceRedo=null;ceUndo.push(snap);if(ceUndo.length>100)ceUndo.shift();ceHistoryPos=-1;
 }
-function ceRestore(snap){ceWrapNext=false;Object.assign(state,snap);state.shift=false;state.alpha=false;state.repeat=null;state.modeStage=0;render();}
+function ceRestore(snap){state.ceMulti=null;ceWrapNext=false;Object.assign(state,snap);state.shift=false;state.alpha=false;state.repeat=null;state.modeStage=0;render();}
 function ceUndoEdit(){if(ceRedo){const snap=ceRedo;ceRedo=null;ceUndo.push(ceSnapshot());ceRestore(snap);return;}const snap=ceUndo.pop();if(snap){ceRedo=ceSnapshot();ceRestore(snap);}}
 function ceSaveHistory(){
  if(state.calcMode!=='COMP'||!state.raw||!state.lastRes)return;
@@ -1895,11 +1900,13 @@ function ceBrowseHistory(d){
  ceRestore(ceHistory[ceHistoryPos]);return true;
 }
 function ceReplayCursor(d){
+ state.ceMulti=null;
  if(!state.resultShown)return false;
  state.resultShown=false;state.editAfterResult=true;state.cursor=d<0?state.raw.length:0;state.shift=false;render();return true;
 }
 
 function clearForNewEntry(){
+ state.ceMulti=null;
  state.percentSuffix = ''; state.lastPercentCtx = null;            // <<< přidáno
   // UI prefix (např. n= po DT) se smaže při nové editaci
   if (state.exprPrefix&&state.calcMode!=='CETABLE') state.exprPrefix='';
@@ -2189,7 +2196,7 @@ function __trackACTap(){
 }
 
 function ac(hard=false){
-  ceWrapNext=false;state.ceFactor=false;state.shift=false;state.alpha=false;state.modeStage=0;state.waitingSTO=false;state.waitingRCL=false;state.eng=false;state.ceEngExp=null;state.dmsDisplay=false;state.frac=false;ceOverwrite=false;ceHistoryPos=-1;
+  state.ceMulti=null;ceWrapNext=false;state.ceFactor=false;state.shift=false;state.alpha=false;state.modeStage=0;state.waitingSTO=false;state.waitingRCL=false;state.eng=false;state.ceEngExp=null;state.dmsDisplay=false;state.frac=false;ceOverwrite=false;ceHistoryPos=-1;
   if(hard){ceHistory.length=0;ceUndo.length=0;ceRedo=null;}
   // V testovací variantě se školní QR režim neaktivuje.
   state.raw=''; state.cursor=0; if(hard){ state.ans=0; state.ceAnsTerms=null; }
@@ -2873,7 +2880,7 @@ onPD(qs('#btnEq'), ()=>{
   }
 
   // Opakované = neopakuje automaticky poslední operaci.
-  if(state.resultShown&&!state.editAfterResult)return;
+  if(state.resultShown&&!state.editAfterResult){if(state.ceMulti&&state.ceMulti.index<state.ceMulti.parts.length-1)evaluate();return;}
   if (false && state.resultShown && !state.editAfterResult && state.repeat){
     const sym = prettyOp(state.repeat.op);
     state.raw = 'Ans' + sym + String(state.repeat.rhs);
@@ -3272,7 +3279,7 @@ function ceInsertTemplate(kind,postfix=false){
  else{state.raw=state.raw.slice(0,p)+kind+'¦'.repeat(count-1)+end+state.raw.slice(p);state.cursor=p+1;}
  state.shift=false;state.alpha=false;render();
 }
-function ceInsertFraction(mixed=false){ceInsertTemplate(mixed?'⟦':'«');}
+function ceInsertFraction(mixed=false){if(state.ceLine){insRaw('ʟ');return;}ceInsertTemplate(mixed?'⟦':'«');}
 function ceMoveFraction(dir){
  const f=ceFracRanges(state.raw).filter(f=>state.cursor>f.start&&state.cursor<=f.end).sort((a,b)=>(a.end-a.start)-(b.end-b.start))[0];
  if(state.shift&&f&&(dir==='left'||dir==='right')){state.cursor=dir==='left'?f.start:f.end+1;state.shift=false;render();return true;}
@@ -3377,6 +3384,7 @@ function ceExactRPN(rpn){
 function ceExactHTML(v,mixed){
  if(!v)return '';
  if(v.denominator==='1')return v.numerator;
+ if(state.ceLine&&!v.radical){const n=Number(v.numerator.replace('−','-')),d=Number(v.denominator),w=Math.trunc(Math.abs(n)/d),r=Math.abs(n)%d;return mixed&&w?(n<0?'−':'')+w+'┘'+r+'┘'+d:v.numerator+'┘'+v.denominator;}
  if(mixed&&!v.radical){
    const n=Number(v.numerator.replace('−','-')),d=Number(v.denominator),w=Math.trunc(Math.abs(n)/d),r=Math.abs(n)%d;
    if(w)return (n<0?'−':'')+w+(r?ceFracHTML(String(r),String(d)):'');
@@ -4141,7 +4149,7 @@ function updateResultView(){
   if (state.lastRes.type === 'num'){
     // 1) Zformátuj podle zvoleného režimu (Norm/Fix/Sci/…)
     if(state.ceFactor){state.resultStr=cePrimeFactors(state.lastRes.v);state.resultShown=true;render();return;}
-    if(state.frac&&state.ceExact&&Math.abs(state.ceExact.approx-state.lastRes.v)<1e-8*Math.max(1,Math.abs(state.lastRes.v))){
+    if(state.frac&&state.ceExact&&(!state.ceLine||!state.ceExact.radical)&&Math.abs(state.ceExact.approx-state.lastRes.v)<1e-8*Math.max(1,Math.abs(state.lastRes.v))){
       state.resultStr=ceExactHTML(state.ceExact,state.fracMixed);state.resultShown=true;render();return;
     }
     let body = formatNumWithOptions(state.lastRes.v);
@@ -4166,7 +4174,19 @@ function updateResultView(){
 }
 
 
+function ceMultiNext(raw,current,resultShown,editing){
+ if(!resultShown||editing){const parts=raw.split(/[:\n]/);current=parts.length>1?{parts,index:-1}:null;}
+ if(!current)return {current:null,raw,done:false};
+ if(current.index>=current.parts.length-1)return {current,raw,done:true};
+ current={parts:current.parts,index:current.index+1};return {current,raw:current.parts[current.index],done:false};
+}
 function evaluate(){
+ const next=ceMultiNext(state.raw,state.ceMulti,state.resultShown,state.editAfterResult);
+ state.ceMulti=next.current;if(next.done)return;
+ state.raw=next.raw;state.cursor=state.raw.length;
+ evaluateSingle();if(!state.lastRes)state.ceMulti=null;render();
+}
+function evaluateSingle(){
   try{
         // --- Zachyť jednotku vstupu: DEG (°/DMS), RAD (…r), GRAD (…g)
     state.ceExact=null;state.ceFactor=false;state.eng=false;state.ceEngExp=null;state.dmsDisplay=false;
@@ -4230,7 +4250,7 @@ if (srcUnit && state.drg !== 'DEG') {
     }
 
 // byl ve vstupu zlomek? → ukaž výsledek jako zlomek
-state.frac = !state.ceDecimal && state.fix==null && state.sci==null && state.ceExact && (state.ceExact.fraction||state.ceExact.radical) && Math.abs(state.ceExact.approx-state.ans)<1e-8*Math.max(1,Math.abs(state.ans));
+state.frac = !state.ceDecimal && (!state.ceLine||!state.ceExact?.radical) && state.fix==null && state.sci==null && state.ceExact && (state.ceExact.fraction||state.ceExact.radical) && Math.abs(state.ceExact.approx-state.ans)<1e-8*Math.max(1,Math.abs(state.ans));
 if (state.frac) {
   // respektuj globální volbu z Disp: true = ab/c, false = d/c
   state.fracMixed = (state.fracPrefMixed !== false);
@@ -4274,6 +4294,7 @@ addEventListener('keydown',e=>{
   if(ceHasTemplate(state.raw)&&k.startsWith('Arrow')&&ceMoveFraction(k.slice(5).toLowerCase())){e.preventDefault();return;}
   if(k==='Backspace'&&ceHasTemplate(state.raw)&&ceDeleteFraction()){e.preventDefault();return;}
   if(k==='L'){ ceInsertFraction(); return; }
+  if(k===':'){insRaw(state.ceLine?'\n':':');return;}
   if(k==='Enter'){e.preventDefault();evaluate();return;}
   if(k==='Backspace'){e.preventDefault();back();return;}
   if(k==='Escape'){e.preventDefault();ac();return;}
@@ -4709,14 +4730,14 @@ function endExamScan(){ /* disabled in emulator test */ }
   function resetMemory(){Object.keys(state.memVars).forEach(k=>state.memVars[k]=0);state.memory=0;state.memOn=false;state.ans=0;state.ceAnsTerms=null;saveVars();ac(true);}
   applySetup();render();
   function setup(){show('SETUP',[
-    ['Vstup/Výstup',()=>show('Vstup/Výstup',[['Mat vst/Mat výs',()=>setSetup('io',0)],['Mat vst/Des výs',()=>setSetup('io',1)],['Řád vst/Řád výs – ve vývoji',()=>note('Řádkový editor ještě není hotový')],['Řád vst/Des výs – ve vývoji',()=>note('Řádkový editor ještě není hotový')]])],
+    ['Vstup/Výstup',()=>show('Vstup/Výstup',[['Mat vst/Mat výs',()=>setSetup('io',0)],['Mat vst/Des výs',()=>setSetup('io',1)],['Řád vst/Řád výs',()=>setSetup('io',2)],['Řád vst/Des výs',()=>setSetup('io',3)]])],
     ['Úhlová jednotka',()=>show('Úhlová jednotka',['DEG','RAD','GRAD'].map((u,i)=>[['Stupeň','Radián','Grad'][i],()=>setSetup('drg',u)]))],
     ['Formát čísel',()=>{state.modeStage=13;render();}],
     ['Výsledek zlomku',()=>show('Výsledek zlomku',[['ab/c',()=>{state.fracPrefMixed=true;saveFracPref();}],['d/c',()=>{state.fracPrefMixed=false;saveFracPref();}]])],
     ['Statistika',()=>show('Četn',[['Zapnut',()=>setSetup('freq',true)],['Vypnut',()=>setSetup('freq',false)]])],
     ['Tabulka hodnot',()=>show('Tabulka hodnot',[['f(x)',()=>setSetup('tableTwo',false)],['f(x), g(x)',()=>setSetup('tableTwo',true)]])],
     ['Odděl číslic',()=>show('Odděl číslic',[['Zapnut',()=>setSetup('group',true)],['Vypnut',()=>setSetup('group',false)]])],
-    ['Víceřád písmo – ve vývoji',()=>note('Řádkový editor ještě není hotový')],
+    ['Víceřád písmo',()=>show('Víceřád písmo',[['Normální písmo',()=>setSetup('small',false)],['Malé písmo',()=>setSetup('small',true)]])],
     ['Language',()=>note('Česky – další jazyky zatím nejsou hotové')],
     ['QR Code',()=>show('QR Code – pro budoucí QR',[['Verze 3',()=>setSetup('qr',3)],['Verze 11',()=>setSetup('qr',11)]])]
   ]);}
@@ -4886,7 +4907,7 @@ function endExamScan(){ /* disabled in emulator test */ }
   const shift=()=>{state.shift=false;render();};
   const alpha=()=>{state.alpha=false;render();};
   const insert=t=>{state.shift=false;state.alpha=false;insRaw(t);};
-  function fractionToggle(mixed=false){if(!state.resultShown||!state.lastRes||!state.ceExact)return; if(mixed){state.frac=true;state.fracMixed=!state.fracMixed;state.fracPrefMixed=state.fracMixed;saveFracPref();}else{state.frac=!state.frac;state.fracMixed=state.fracPrefMixed;}updateResultView();}
+  function fractionToggle(mixed=false){if(!state.resultShown||!state.lastRes||!state.ceExact||(state.ceLine&&state.ceExact.radical)){render();return;} if(mixed){state.frac=true;state.fracMixed=!state.fracMixed;state.fracPrefMixed=state.fracMixed;saveFracPref();}else{state.frac=!state.frac;state.fracMixed=state.fracPrefMixed;}updateResultView();}
   document.addEventListener('pointerdown',e=>{
     const b=e.target.closest('button');if(!b)return;
     const id=b.id, t=b.dataset.ins, a=b.dataset.act, sh=state.shift, al=state.alpha;
@@ -4901,13 +4922,13 @@ function endExamScan(){ /* disabled in emulator test */ }
     if(id==='btnMODE'){take(e);shift();state.modeStage=0;render();sh?setup():main();return;}
     if(id==='btnOn'){take(e);close();grid.hidden=true;screenKind='';state.modeStage=0;state.shift=false;state.alpha=false;ac();return;}
     if(id==='btnOptn'){take(e);shift();sh?note('QR výpočtu – ve vývoji'):opt();return;}
-    if(id==='btnAbs'){take(e);ceInsertTemplate('⟲');return;}
-    if(id==='btnLogBase'){take(e);ceInsertTemplate('⟬');return;}
+    if(id==='btnAbs'){take(e);state.ceLine?insert('abs('):ceInsertTemplate('⟲');return;}
+    if(id==='btnLogBase'){take(e);state.ceLine?insert('logb('):ceInsertTemplate('⟬');return;}
     if(id==='btnSD'){take(e);if(wantsAlphaCapture()){handleAlphaVar('Y');return;}shift();state.ceFactor=false;state.eng=false;state.dmsDisplay=false;fractionToggle(sh);return;}
     if(id==='btnInv'&&wantsAlphaCapture()){take(e);handleAlphaVar('C');return;}
-    if(id==='btnSqrt'){take(e);ceInsertTemplate(sh?'⟪':'⟨');return;}
-    if(id==='btnPow'){take(e);ceInsertTemplate(sh?'⟮':'⟰',!sh);return;}
-    if(id==='btnPow3'&&(sh||al)){take(e);insert(':');return;}
+    if(id==='btnSqrt'){take(e);state.ceLine?insert(sh?'cbrt(':'sqrt('):ceInsertTemplate(sh?'⟪':'⟨');return;}
+    if(id==='btnPow'){take(e);if(state.ceLine){if(sh)insert('root(');else{shift();opAfterResult('^');}}else ceInsertTemplate(sh?'⟮':'⟰',!sh);return;}
+    if(id==='btnPow3'&&al){take(e);insert(state.ceLine?'\n':':');return;}
     if(id==='btnFracKey'){take(e);ceInsertFraction(sh);return;}
     if(id==='btnDpad'){
  const dir=e.target.id.replace('dpad','').toLowerCase();
