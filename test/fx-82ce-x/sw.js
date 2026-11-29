@@ -1,0 +1,37 @@
+/* Bernio 82 CE X – intentionally isolated from production Bernio SW. */
+const PREFIX='bernio82-test-';
+const CACHE=PREFIX+'v1';
+const BASE=new URL(self.registration.scope);
+const files=['index.html','manifest.webmanifest','icon.svg','icon-maskable.svg'];
+const canonical=new URL('index.html',BASE).href;
+const urls=files.map(p=>new URL(p,BASE).href);
+self.addEventListener('install',event=>{
+  event.waitUntil((async()=>{
+    const cache=await caches.open(CACHE);
+    await cache.addAll(urls.map(url=>new Request(url,{cache:'reload'})));
+    await self.skipWaiting();
+  })());
+});
+self.addEventListener('activate',event=>{
+  event.waitUntil((async()=>{
+    const keys=await caches.keys();
+    await Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)));
+    await self.clients.claim();
+  })());
+});
+self.addEventListener('fetch',event=>{
+  const req=event.request,u=new URL(req.url);
+  if(req.method!=='GET'||u.origin!==BASE.origin||!u.pathname.startsWith(BASE.pathname))return;
+  const isIndex=u.pathname===BASE.pathname||u.pathname===new URL(canonical).pathname;
+  const clean=new URL(u.pathname,BASE).href;
+  if(!isIndex&&!urls.includes(clean))return;
+  event.respondWith((async()=>{
+    const cache=await caches.open(CACHE);
+    const key=isIndex?canonical:clean;
+    try{
+      const response=await fetch(req);
+      if(response.ok){await cache.put(key,response.clone());return response;}
+      return (await cache.match(key))||response;
+    }catch(_){return (await cache.match(key))||Response.error();}
+  })());
+});
