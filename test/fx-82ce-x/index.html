@@ -327,7 +327,7 @@ body.exam-on .calc{
 .botgrid .legend.alpha{color:#ff9eae}
 .pink .legend{color:#594000}
 .pink .legend.alpha{color:#8f2540}
-</style></head>
+</style><style>.ce-root{display:inline-flex;align-items:baseline;vertical-align:middle}.ce-root>span{border-top:1.5px solid currentColor;padding:.04em .1em}.ce-root>sup{font-size:.52em;align-self:flex-start}.ce-exp{font-size:.68em;vertical-align:super}#exprWrap,.res{min-height:2em;height:auto;overflow-x:hidden}.ce-frac .ce-frac{font-size:.85em}</style></head>
 <body>
 <div class="calc" id="calc">
   <div class="model-top"><b>BERNIO</b><span>82 CE X · TEST</span></div>
@@ -1629,7 +1629,7 @@ function render(){
   }
   // Prefix na zadávacím řádku (např. "n=" po DT nebo vybraná STAT funkce)
   const prefix = (state.exprPrefix||'') || (state.pendingStat ? (state.pendingStat.label||'') : '');
-  if(state.raw.includes('«')){
+  if(ceHasTemplate(state.raw)){
     exprEl.innerHTML=ceStructuredHTML(state.raw,state.resultShown&&!state.editAfterResult?-1:state.cursor);
     resEl.innerHTML=state.resultShown?state.resultStr:'';
     scrollToCaret();return;
@@ -3062,25 +3062,29 @@ function captureRepeat(tokens){
 /* ===== parser ===== */
 
 function ceFracHTML(n,d){return '<span class="ce-frac"><span class="ce-n">'+n+'</span><span class="ce-d">'+d+'</span></span>';}
+
+const CE_TEMPLATES={'«':['»',2],'⟦':['⟧',3],'⟨':['⟩',1],'⟪':['⟫',1],'⟬':['⟭',2],'⟮':['⟯',2],'⟰':['⟱',1],'⟲':['⟳',1]};
 function ceFracRanges(raw){
  const stack=[],ranges=[];
  for(let i=0;i<raw.length;i++){
-   if(raw[i]==='«')stack.push({start:i,sep:-1,end:-1});
-   else if(raw[i]==='¦'&&stack.length)stack[stack.length-1].sep=i;
-   else if(raw[i]==='»'&&stack.length){const v=stack.pop();v.end=i;if(v.sep>v.start)ranges.push(v);}
- }
- return ranges;
+   const ch=raw[i];
+   if(CE_TEMPLATES[ch])stack.push({start:i,kind:ch,seps:[]});
+   else if(ch==='¦'&&stack.length)stack[stack.length-1].seps.push(i);
+   else if(stack.length&&ch===CE_TEMPLATES[stack[stack.length-1].kind][0]){
+     const f=stack.pop();f.end=i;
+     if(f.seps.length===CE_TEMPLATES[f.kind][1]-1){f.sep=f.seps[0];f.parts=[f.start,...f.seps].map((p,j)=>[p+1,[...f.seps,f.end][j]]);ranges.push(f);}
+   }
+ }return ranges;
 }
+function ceHasTemplate(raw){return Array.from(raw).some(c=>!!CE_TEMPLATES[c]);}
 function ceStructuredHTML(raw,cursor){
  const ranges=ceFracRanges(raw),starts=new Map(ranges.map(r=>[r.start,r]));
  const caret='<span class="caret">|</span>',slot='<span class="ce-slot"></span>';
  function plain(start,end){
    if(start===end)return (cursor===start?caret:'')+slot;
-   const segs=prettySegments(raw.slice(start,end));
-   let p=start,out='',placed=false;
+   const segs=prettySegments(raw.slice(start,end));let p=start,out='',placed=false;
    for(const seg of segs){if(!placed&&cursor>=p&&cursor<p+seg.len){out+=caret;placed=true;}out+=seg.html;p+=seg.len;}
-   if(cursor===end&&!placed)out+=caret;
-   return out;
+   if(cursor===end&&!placed)out+=caret;return out;
  }
  function walk(start,end){
    if(start===end)return plain(start,end);
@@ -3089,44 +3093,69 @@ function ceStructuredHTML(raw,cursor){
      const f=starts.get(pos);
      if(f&&f.end<end){
        if(cursor===pos)out+=caret;
-       out+=ceFracHTML(walk(f.start+1,f.sep),walk(f.sep+1,f.end));
+       const p=f.parts.map(([a,b])=>walk(a,b));
+       if(f.kind==='«')out+=ceFracHTML(p[0],p[1]);
+       else if(f.kind==='⟦')out+=p[0]+ceFracHTML(p[1],p[2]);
+       else if(f.kind==='⟨'||f.kind==='⟪')out+='<span class="ce-root">'+(f.kind==='⟪'?'<sup>3</sup>':'')+'√<span>'+p[0]+'</span></span>';
+       else if(f.kind==='⟬')out+='log<sub>'+p[0]+'</sub>('+p[1]+')';
+       else if(f.kind==='⟮')out+='<span class="ce-root"><sup>'+p[0]+'</sup>√<span>'+p[1]+'</span></span>';
+       else if(f.kind==='⟰')out+='<sup class="ce-exp">'+p[0]+'</sup>';
+       else if(f.kind==='⟲')out+='|'+p[0]+'|';
        pos=f.end+1;
      }else{
-       let j=pos+1;
-       while(j<end&&!starts.has(j))j++;
-       // Boundary caret is owned by the following fraction if there is one.
+       let j=pos+1;while(j<end&&!starts.has(j))j++;
        const a=plain(pos,j);
-       out+=j<end&&cursor===j?a.replace(/<span class="caret">\|<\/span>$/,''):a;
-       pos=j;
+       out+=j<end&&cursor===j?a.replace(/<span class="caret">\|<\/span>$/,''):a;pos=j;
      }
    }
-   if(cursor===end&&raw[end-1]==='»')out+=caret;
-   return out;
- }
- return walk(0,raw.length);
+   if(cursor===end&&ranges.some(f=>f.end===end-1))out+=caret;return out;
+ }return walk(0,raw.length);
 }
-function ceInsertFraction(){
- clearForNewEntry();
- const p=state.cursor;
- state.raw=state.raw.slice(0,p)+'«¦»'+state.raw.slice(p);
+function ceInsertTemplate(kind,postfix=false){
+ if(postfix&&state.resultShown&&!state.editAfterResult){state.editAfterResult=true;state.raw='Ans';state.cursor=3;}
+ else clearForNewEntry();
+ const [end,count]=CE_TEMPLATES[kind],p=state.cursor;
+ state.raw=state.raw.slice(0,p)+kind+'¦'.repeat(count-1)+end+state.raw.slice(p);
  state.cursor=p+1;state.shift=false;state.alpha=false;render();
 }
+function ceInsertFraction(mixed=false){ceInsertTemplate(mixed?'⟦':'«');}
 function ceMoveFraction(dir){
  const f=ceFracRanges(state.raw).filter(f=>state.cursor>f.start&&state.cursor<=f.end).sort((a,b)=>(a.end-a.start)-(b.end-b.start))[0];
- if(dir==='down'&&f&&state.cursor<=f.sep)state.cursor=f.sep+1;
- else if(dir==='up'&&f&&state.cursor>f.sep)state.cursor=f.start+1;
- else if(dir==='left')state.cursor=Math.max(0,state.cursor-1);
+ if(dir==='down'||dir==='up'){
+   if(!f)return false;
+   const i=f.parts.findIndex(([a,b])=>state.cursor>=a&&state.cursor<=b),j=i+(dir==='down'?1:-1);
+   if(i<0||j<0||j>=f.parts.length)return false;
+   state.cursor=f.parts[j][0]+Math.min(state.cursor-f.parts[i][0],f.parts[j][1]-f.parts[j][0]);
+ }else if(dir==='left')state.cursor=Math.max(0,state.cursor-1);
  else if(dir==='right')state.cursor=Math.min(state.raw.length,state.cursor+1);
  else return false;
- render();return true;
+ if(state.resultShown){state.editAfterResult=true;state.resultShown=false;}render();return true;
 }
 function ceDeleteFraction(){
- const r=ceFracRanges(state.raw).find(f=>state.cursor===f.end+1||state.cursor===f.start+1||state.cursor===f.sep+1);
- if(!r)return false;
- if(state.cursor===r.sep+1&&r.end>r.sep+1){state.cursor=r.sep;render();return true;}
- if(state.cursor===r.start+1&&r.sep>r.start+1){state.cursor=r.start;render();return true;}
- if(state.cursor===r.end+1&&(r.sep>r.start+1||r.end>r.sep+1)){state.cursor=r.end;render();return true;}
- state.raw=state.raw.slice(0,r.start)+state.raw.slice(r.end+1);state.cursor=r.start;render();return true;
+ const f=ceFracRanges(state.raw).sort((a,b)=>(a.end-a.start)-(b.end-b.start)).find(f=>state.cursor===f.end+1||f.parts.some(([a])=>state.cursor===a));
+ if(!f)return false;
+ if(f.parts.every(([a,b])=>a===b)){state.raw=state.raw.slice(0,f.start)+state.raw.slice(f.end+1);state.cursor=f.start;}
+ else state.cursor--;render();return true;
+}
+function ceNormalizeTemplates(raw){
+ const ranges=ceFracRanges(raw),starts=new Map(ranges.map(f=>[f.start,f]));
+ function walk(a,b){
+   let out='';
+   for(let i=a;i<b;){
+     const f=starts.get(i);
+     if(!f){if(CE_TEMPLATES[raw[i]]||raw[i]==='¦'||Object.values(CE_TEMPLATES).some(t=>t[0]===raw[i]))throw Error('Šablona');out+=raw[i++];continue;}
+     const p=f.parts.map(([x,y])=>{if(x===y)throw Error('Prázdné pole');return walk(x,y);});
+     if(f.kind==='«')out+='(('+p[0]+')/('+p[1]+'))';
+     else if(f.kind==='⟦')out+='(('+p[0]+')+('+p[1]+')/('+p[2]+'))';
+     else if(f.kind==='⟨')out+='sqrt('+p[0]+')';
+     else if(f.kind==='⟪')out+='cbrt('+p[0]+')';
+     else if(f.kind==='⟬')out+='logb('+p.join(',')+')';
+     else if(f.kind==='⟮')out+='root('+p.join(',')+')';
+     else if(f.kind==='⟰')out+='^('+p[0]+')';
+     else if(f.kind==='⟲')out+='abs('+p[0]+')';
+     i=f.end+1;
+   }return out;
+ }return walk(0,raw.length);
 }
 // Restricted exact arithmetic: rational numbers and sums of square-free roots.
 // Anything outside this domain uses the existing numerical engine, not a fake symbolic result.
@@ -3192,7 +3221,7 @@ function ceExactHTML(v,mixed){
 }
 
 function normalizeInput(s){
-  s=s.replace(/«/g,'((').replace(/¦/g,')/(').replace(/»/g,'))');
+  s=ceNormalizeTemplates(s);
 // nejdřív jen přepisy znaků (mezery zatím NEcháme)
 s = s.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-');
 s = s.replace(/\u2060/g, '');
@@ -4099,8 +4128,8 @@ setTimeout(() => {
 /* klávesnice */
 addEventListener('keydown',e=>{
   const k=e.key;
-  if(state.raw.includes('«')&&k.startsWith('Arrow')&&ceMoveFraction(k.slice(5).toLowerCase())){e.preventDefault();return;}
-  if(k==='Backspace'&&state.raw.includes('«')&&ceDeleteFraction()){e.preventDefault();return;}
+  if(ceHasTemplate(state.raw)&&k.startsWith('Arrow')&&ceMoveFraction(k.slice(5).toLowerCase())){e.preventDefault();return;}
+  if(k==='Backspace'&&ceHasTemplate(state.raw)&&ceDeleteFraction()){e.preventDefault();return;}
   if(k==='L'){ ceInsertFraction(); return; }
   if(k==='Enter'){e.preventDefault();evaluate();return;}
   if(k==='Backspace'){e.preventDefault();back();return;}
@@ -4545,15 +4574,16 @@ function endExamScan(){ /* disabled in emulator test */ }
     if(id==='btnMODE'){take(e);shift();state.modeStage=0;render();sh?setup():main();return;}
     if(id==='btnOn'){take(e);close();state.modeStage=0;state.shift=false;state.alpha=false;ac();return;}
     if(id==='btnOptn'){take(e);shift();sh?note('QR výpočtu – ve vývoji'):opt();return;}
-    if(id==='btnAbs'){take(e);insert('abs(');return;}
-    if(id==='btnLogBase'){take(e);insert('logb(');return;}
+    if(id==='btnAbs'){take(e);ceInsertTemplate('⟲');return;}
+    if(id==='btnLogBase'){take(e);ceInsertTemplate('⟬');return;}
     if(id==='btnSD'){take(e);if(wantsAlphaCapture()){handleAlphaVar('Y');return;}shift();fractionToggle(sh);return;}
     if(id==='btnInv'&&wantsAlphaCapture()){take(e);handleAlphaVar('C');return;}
-    if(id==='btnSqrt'&&sh){take(e);insert('cbrt(');return;}
+    if(id==='btnSqrt'){take(e);ceInsertTemplate(sh?'⟪':'⟨');return;}
+    if(id==='btnPow'){take(e);ceInsertTemplate(sh?'⟮':'⟰',!sh);return;}
     if(id==='btnPow3'&&(sh||al)){take(e);insert(':');return;}
-    if(id==='btnFracKey'){take(e);if(sh){shift();note('Smíšený zlomek – ve vývoji');}else ceInsertFraction();return;}
-    if(id==='btnDpad'&&state.raw.includes('«')){const dir=e.target.id.replace('dpad','').toLowerCase();if(ceMoveFraction(dir)){take(e);return;}}
-    if(a==='del'&&!sh&&!al&&state.raw.includes('«')&&ceDeleteFraction()){take(e);return;}
+    if(id==='btnFracKey'){take(e);ceInsertFraction(sh);return;}
+    if(id==='btnDpad'&&ceHasTemplate(state.raw)){const dir=e.target.id.replace('dpad','').toLowerCase();if(ceMoveFraction(dir)){take(e);return;}}
+    if(a==='del'&&!sh&&!al&&ceHasTemplate(state.raw)&&ceDeleteFraction()){take(e);return;}
     if(id==='btnParR'&&sh){take(e);insert(',');return;}
     if(id==='btnRCLSTO'){take(e);shift();if(sh){show('RECALL',Object.keys(state.memVars).map(k=>[k+' = '+(state.memVars[k]??0),()=>{state.waitingRCL=true;handleAlphaVar(k);}]));}else{state.waitingSTO=true;state.waitingRCL=false;render();}return;}
     if(id==='btnAns'&&sh){take(e);insert('%');return;}
