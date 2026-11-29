@@ -59,4 +59,31 @@ check('multi-statement from manual',()=>{assert.equal(calc('2+3:Ans×4'),5);asse
 check('bad multi-statement',()=>{calc('2::3');assert.equal(replayState.resultStr,'Error');assert.deepEqual(replayState.multiQueue,[]);});
 check('engineering forward and reverse',()=>{calc('1234');engine.engineeringKey();assert.equal(replayState.engExponent,3);engine.engineeringKey();assert.equal(replayState.engExponent,0);calc('123');replayState.shift=true;engine.engineeringKey();assert.equal(replayState.engExponent,3);replayState.shift=true;engine.engineeringKey();assert.equal(replayState.engExponent,6);});
 
+
+const ss={raw:'',cursor:0,decSep:'.',drg:'DEG',ans:0,memVars:{M:17},calcMode:'SD',regType:'Lin',statX:[],statY:[],statFreq:[],statLastEntry:null,sdBrowsePos:null,shift:false,alpha:false,modeStage:0};
+let key;
+const st=new Function('state','quickEvalToNumber','updateResultView','render','onPD','qs','wantsAlphaCapture','handleAlphaVar','addIndependentMemory','replayBrowse',[
+ part('function statWeight',"onPDAll('[data-fn]'"),part('function statClear','function captureRepeat'),part('function showSDBrowse','// D-pad vazby'),
+ 'return {statCount,statSumsSD,statVarsSD,statSumsREG,statRegCoeffs,statPredictY,statPredictX,statEdit,handleArrowSD,statClear};'
+].join('\n'))(ss,f.quickEvalToNumber,()=>{ss.resultShown=true;ss.resultStr=String(ss.lastRes?.v);},()=>{},(_,handler)=>{key=handler;},x=>x,()=>false,()=>{},()=>{},()=>{});
+const enter=(raw,sh=false)=>{ss.raw=raw;ss.shift=sh;key();};
+const near=(got,w,tol=1e-8)=>assert.ok(Number.isFinite(got)&&Math.abs(got-w)<=tol*Math.max(1,Math.abs(w)),got+' != '+w);
+check('weighted SD data, manual syntax',()=>{enter('110;10');enter('130;31');enter('150;24');enter('170;2');enter('190;3');assert.equal(st.statCount(),70);assert.equal(ss.statX.length,5);near(st.statVarsSD().xbar,137.71428571428572);near(st.statVarsSD().s,18.428980687833675);});
+check('weighted data browse and edit',()=>{st.handleArrowSD(1);assert.equal(ss.exprPrefix,'x1=');assert.equal(ss.lastRes.v,110);st.handleArrowSD(1);assert.equal(ss.exprPrefix,'Freq1=');assert.equal(ss.lastRes.v,10);ss.raw='12';assert.equal(st.statEdit(),true);assert.equal(ss.statFreq[0],12);assert.equal(st.statCount(),72);});
+check('CL displayed weighted row',()=>{enter('',true);assert.equal(st.statCount(),60);assert.equal(ss.statX[0],130);});
+check('Scl preserves M',()=>{st.statClear();assert.equal(st.statCount(),0);assert.equal(ss.memVars.M,17);});
+check('REG weighted pair and edit y',()=>{ss.calcMode='REG';enter('20,30;5');enter('');assert.equal(st.statCount(),10);assert.equal(ss.statX.length,2);st.handleArrowSD(1);st.handleArrowSD(1);assert.equal(ss.exprPrefix,'y1=');ss.raw='31';st.statEdit();assert.equal(ss.statY[0],31);});
+check('REG DT while browsing inserts new row',()=>{enter('32');assert.equal(ss.statY[0],31);assert.equal(ss.statY.at(-1),32);assert.equal(st.statCount(),15);});
+check('invalid frequency rejected',()=>{const n=st.statCount();enter('20,30;0');assert.equal(ss.resultStr,'Error');assert.equal(st.statCount(),n);enter('20,30;1.5');assert.equal(ss.resultStr,'Error');assert.equal(st.statCount(),n);});
+check('weighted CL partial deletion',()=>{st.statClear();enter('2,3;10');enter('2,3;3',true);assert.equal(st.statCount(),7);assert.equal(ss.statX.length,1);});
+check('stable SD at large offset',()=>{ss.calcMode='SD';st.statClear();enter('1000000000');enter('1000000002');near(st.statVarsSD().sig,1);});
+function data(kind,x,y,w=[]){ss.calcMode='REG';ss.regType=kind;st.statClear();ss.statX=x;ss.statY=y;ss.statFreq=w;}
+check('manual linear regression',()=>{data('Lin',[10,15,20,25,30],[1003,1005,1010,1011,1014]);const c=st.statRegCoeffs();near(c.A,997.4);near(c.B,.56);near(c.r,.982607368);near(st.statPredictY(-5),994.6);near(st.statPredictX(1000),4.642857143);const r=st.statSumsREG();near((r.sxy-r.sx*r.sy/r.n)/(r.n-1),35);});
+check('manual quadratic regression',()=>{data('Quad',[29,50,74,103,118],[1.6,23.5,38,46.4,48]);const c=st.statRegCoeffs();near(c.A,-35.59856934);near(c.B,1.495939413);near(c.C,-.00671629667);near(st.statPredictY(16),-13.38291067);near(st.statPredictX(20,1),47.14556728);near(st.statPredictX(20,2),175.5872105);});
+for(const [kind,fn,A,B] of [['Lin',x=>2+3*x,2,3],['Log',x=>2+3*Math.log(x),2,3],['Exp',x=>2*Math.exp(.3*x),2,.3],['Pwr',x=>2*x**3,2,3],['Inv',x=>2+3/x,2,3],['Quad',x=>2+3*x+x*x,2,3]]){
+ check('weighted regression '+kind,()=>{const x=[1,2,4,5];data(kind,x,x.map(fn),[2,5,3,7]);const c=st.statRegCoeffs();near(c.A,A);near(c.B,B);if(kind==='Quad')near(c.C,1);near(st.statPredictY(3),fn(3));if(kind!=='Quad')near(st.statPredictX(fn(3)),3);});
+}
+check('invalid logarithmic regression',()=>{data('Log',[0,1],[2,3]);assert.ok(Number.isNaN(st.statRegCoeffs().A));});
+check('singular regression',()=>{data('Quad',[1,1,1],[2,3,4]);assert.ok(Number.isNaN(st.statRegCoeffs().A));});
+
 console.log(count+' Bernio main editor, math and memory checks passed');
