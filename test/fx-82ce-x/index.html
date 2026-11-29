@@ -3135,6 +3135,48 @@ function ceConvToken(i){return String.fromCharCode(0xe200+i);}
 function ceConstIndex(c){const i=c.charCodeAt(0)-0xe100;return i>=0&&i<CE_CONSTANTS.length?i:-1;}
 function ceConvIndex(c){const i=c.charCodeAt(0)-0xe200;return i>=0&&i<CE_CONVERSIONS.length?i:-1;}
 function ceConvert(value,i){const item=CE_CONVERSIONS[i];if(!item||!Number.isFinite(value))throw Error('Math ERROR');return value*item[1]+item[2];}
+
+const CE_STAT_TYPES=[['one','1 proměnná'],['lin','y=a+bx'],['quad','y=a+bx+cx²'],['log','y=a+b·ln(x)'],['exp','y=a·e^(bx)'],['abexp','y=a·b^x'],['pow','y=a·x^b'],['inv','y=a+b/x']];
+function ceStatRows(rows,paired,freq){
+ const data=rows.filter(r=>r[0]!==undefined&&r[0]!==null&&r[0]!=='').map(r=>[Number(r[0]),paired?Number(r[1]??0):0,freq?Number(r[paired?2:1]??1):1]);
+ if(data.some(r=>!r.every(Number.isFinite)||!Number.isSafeInteger(r[2])||r[2]<0))throw Error('Math ERROR');
+ return data.filter(r=>r[2]>0);
+}
+function ceStats(data,paired=false){
+ const n=data.reduce((a,r)=>a+r[2],0);if(!n||!Number.isSafeInteger(n))throw Error('Math ERROR');
+ const sum=f=>data.reduce((a,[x,y,w])=>a+w*f(x,y),0),stats={};
+ function column(i,s){
+   const v=data.map(r=>[r[i],r[2]]).sort((a,b)=>a[0]-b[0]),total=sum((x,y)=>i?y:x),avg=total/n,ss=sum((x,y)=>((i?y:x)-avg)**2);
+   Object.assign(stats,{[s+'̄']:avg,['Σ'+s]:total,['Σ'+s+'²']:sum((x,y)=>(i?y:x)**2),['σ²'+s]:ss/n,['σ'+s]:Math.sqrt(ss/n),['s²'+s]:n>1?ss/(n-1):NaN,['s'+s]:n>1?Math.sqrt(ss/(n-1)):NaN,['min('+s+')']:v[0][0],['max('+s+')']:v[v.length-1][0]});
+   if(!paired){const at=k=>{let count=0;for(const [x,w] of v){count+=w;if(k<count)return x;}return v[v.length-1][0];};
+     const median=(start,len)=>len===0?at(0):(at(start+Math.floor((len-1)/2))+at(start+Math.floor(len/2)))/2;
+     stats['Q₁']=median(0,Math.floor(n/2));stats.Med=median(0,n);stats['Q₃']=median(Math.ceil(n/2),Math.floor(n/2));}
+ }
+ column(0,'x');stats.n=n;
+ if(paired){column(1,'y');Object.assign(stats,{'Σxy':sum((x,y)=>x*y),'Σx³':sum(x=>x**3),'Σx²y':sum((x,y)=>x*x*y),'Σx⁴':sum(x=>x**4)});}
+ return stats;
+}
+function ceRegression(data,type){
+ if(data.length<2)throw Error('Math ERROR');
+ const log=x=>{if(x<=0)throw Error('Math ERROR');return Math.log(x);};
+ const pts=data.map(([x,y,w])=>[type==='log'||type==='pow'?log(x):type==='inv'?1/x:x,['exp','abexp','pow'].includes(type)?log(y):y,w]);
+ if(pts.some(r=>!r.every(Number.isFinite)))throw Error('Math ERROR');
+ const n=pts.reduce((a,r)=>a+r[2],0),sum=f=>pts.reduce((a,[x,y,w])=>a+w*f(x,y),0);
+ const mx=sum(x=>x)/n,my=sum((x,y)=>y)/n;
+ const xx=sum(x=>(x-mx)**2),yy=sum((x,y)=>(y-my)**2),xy=sum((x,y)=>(x-mx)*(y-my));
+ if(!(xx>0))throw Error('Math ERROR');
+ let b=xy/xx,a=my-b*mx,c=0,r=yy>0?xy/Math.sqrt(xx*yy):NaN;
+ if(type==='quad'){
+   const z=sum(x=>(x-mx)**3),q=sum(x=>(x-mx)**4)-xx*xx/n,zy=sum((x,y)=>(x-mx)**2*(y-my)),det=xx*q-z*z;
+   if(!(det>0))throw Error('Math ERROR');const B=(xy*q-zy*z)/det;c=(zy*xx-xy*z)/det;b=B-2*c*mx;a=my-c*xx/n-B*mx+c*mx*mx;
+ }
+ if(['exp','abexp','pow'].includes(type))a=Math.exp(a);
+ if(type==='abexp')b=Math.exp(b);
+ const predict=x=>type==='quad'?a+b*x+c*x*x:type==='log'?a+b*log(x):type==='exp'?a*Math.exp(b*x):type==='abexp'?a*b**x:type==='pow'?a*x**b:type==='inv'?a+b/x:a+b*x;
+ const inverse=(y,second=false)=>type==='quad'?(c===0?(y-a)/b:(-b+(second?-1:1)*Math.sqrt(b*b-4*c*(a-y)))/(2*c)):type==='log'?Math.exp((y-a)/b):type==='exp'?log(y/a)/b:type==='abexp'?log(y/a)/log(b):type==='pow'?(y/a)**(1/b):type==='inv'?b/(y-a):(y-a)/b;
+ return {a,b,c,r,predict,inverse};
+}
+
 function ceFracHTML(n,d){return '<span class="ce-frac"><span class="ce-n">'+n+'</span><span class="ce-d">'+d+'</span></span>';}
 
 const CE_TEMPLATES={'«':['»',2],'⟦':['⟧',3],'⟨':['⟩',1],'⟪':['⟫',1],'⟬':['⟭',2],'⟮':['⟯',2],'⟰':['⟱',1],'⟲':['⟳',1]};
