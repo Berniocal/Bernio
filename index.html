@@ -1119,8 +1119,8 @@ const Exam = (() => {
     if (window.visualViewport) window.visualViewport.removeEventListener('resize', onViewportEvent);
     document.removeEventListener('fullscreenchange', onViewportEvent);
     S.active = false;
-    setUIOff();
     state.examLocked=true;
+    setUIOff();
     showLock('Opustil jsi aplikaci během testu. Testový mód se vypnul a tento QR kód už na tomto zařízení nejde použít.');
   }
 
@@ -1174,7 +1174,7 @@ const Exam = (() => {
 
   async function start(payload){
     if(S.active||S.joining||state.examLocked)return;
-    S.joining=true;try{await join(payload);}finally{S.joining=false;}
+    S.joining=true;updateExamUI();try{await join(payload);}finally{S.joining=false;updateExamUI();}
   }
   async function join(payload){
     if (!navigator.onLine){ alert('Pro start musíš být online.'); return; }
@@ -1582,6 +1582,7 @@ function render(){
   scrollToCaret();
 }
 function updateExamUI(){
+  window.dispatchEvent(new Event('bernio-exam-ui'));
   document.body.classList.toggle('exam-on', !!state.examActive);
 
   const badgeCode = document.getElementById('bExamCode');
@@ -1888,7 +1889,7 @@ function moveCursor(step){
 }
 
 // === Tajný vstup do testového módu: 5× AC ===
-function resetForExam(){clearAllMemory();clearReplay();state.calcMode='COMP';state.drg='DEG';state.fix=null;state.sci=null;state.norm=2;state.frac=false;state.eng=false;state.dmsDisplay=false;saveCalcMode();saveFixSci();saveNorm();ac(true);}
+function resetForExam(){clearAllMemory();clearReplay();state.calcMode='COMP';state.regType='Lin';state.drg='DEG';state.fix=null;state.sci=null;state.norm=2;state.frac=false;state.eng=false;state.dmsDisplay=false;state.fracMixed=true;state.fracPrefMixed=true;state.decSep='.';saveCalcMode();saveFixSci();saveNorm();saveFracPref();saveDecSep();ac(true);}
 let __acTapCount = 0;
 let __acTapLast  = 0;
 function __trackACTap(){
@@ -3779,12 +3780,14 @@ if(k==='%'){ insRaw('%'); handlePercentImmediate(); return; }
     }
 
     const APP_BASE = getAppBasePath();
-    const SW_URL = `${APP_BASE}sw.js?v=2026-07-06-2`; // zvyšuj verzi při deployi
+    const SW_URL = `${APP_BASE}sw.js`; // zvyšuj verzi při deployi
     const FLAG = 'updateReady';
+    const examBusy=()=>state.examActive||state.examLocked||Exam.state.joining||QR.running;
 
     const ui = {
       bar: null, btn: null,
       show() {
+        if(examBusy())return;
         if (!this.bar) {
           this.bar = document.createElement('div');
           this.bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;background:#111827;color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center;z-index:99999';
@@ -3796,7 +3799,7 @@ if(k==='%'){ insRaw('%'); handlePercentImmediate(); return; }
           document.body.appendChild(this.bar);
           this.btn.addEventListener('click', () => {
             // aktivuj novou verzi
-            if (window.__swWaiting) {
+            if (!examBusy()&&window.__swWaiting) {
               window.__swWaiting.postMessage({ type: 'SKIP_WAITING' });
             }
           });
@@ -3806,6 +3809,7 @@ if(k==='%'){ insRaw('%'); handlePercentImmediate(); return; }
       hide() { if (this.bar) this.bar.style.display = 'none'; }
     };
 
+    window.addEventListener('bernio-exam-ui',()=>{if(examBusy())ui.hide();else if(window.__swWaiting)ui.show();});
     function markReady(on) {
       try { localStorage.setItem(FLAG, on ? '1' : ''); } catch {}
     }
@@ -3820,7 +3824,7 @@ if(k==='%'){ insRaw('%'); handlePercentImmediate(); return; }
         // Každé spuštění aktivně zkusí najít update
         reg.update().catch(()=>{});
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') {
+  if (document.visibilityState === 'visible'&&!examBusy()) {
     navigator.serviceWorker.getRegistration(APP_BASE)
       .then(reg => reg && reg.update().catch(()=>{}));
   }
@@ -3853,7 +3857,8 @@ document.addEventListener('visibilitychange', () => {
         // Když se aktivuje nový controller (po SKIP_WAITING) → reload
         navigator.serviceWorker.addEventListener('controllerchange', () => {
           markReady(false);
-          location.reload();
+          ui.hide();
+          if(!examBusy())location.reload();
         });
 
         // Pokud při dalším spuštění už běží nová verze, flag smažeme (není co nabízet)
