@@ -27,15 +27,15 @@ check('M− expression',()=>{state.raw='3';state.resultShown=false;assert.equal(
 check('M clear',()=>{f.clearAllMemory();assert.equal(state.memVars.M,0);});
 check('production scripts parse',()=>{for(const [,sc] of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new Function(sc);});
 
-const statHandler=part("onPD(qs('#btnMpm')","onPDAll('[data-fn]'");
+const statHandler=part("function statWeight","onPDAll('[data-fn]'");
 const stats=part('function statClear','function statSumsREG');
-Object.assign(state,{calcMode:'SD',shift:false,alpha:false,statX:[],statY:[],statLastEntry:null,sdBrowsePos:null});
+Object.assign(state,{calcMode:'SD',shift:false,alpha:false,statX:[],statY:[],statFreq:[],statLastEntry:null,sdBrowsePos:null});
 let tap;new Function('state','quickEvalToNumber','updateResultView','render','onPD','qs','wantsAlphaCapture','handleAlphaVar','addIndependentMemory',statHandler)(state,f.quickEvalToNumber,()=>{state.resultShown=true;},()=>{},(_,handler)=>{tap=handler;},x=>x,()=>false,()=>{},f.addIndependentMemory);
 function dt(raw,shift=false){state.raw=raw;state.shift=shift;tap();}
 check('SD actual handler and repeated DT',()=>{dt('55');dt('');dt('54');dt('51');assert.deepEqual(state.statX,[55,55,54,51]);});
 check('SD CL deletes one data point',()=>{dt('55',true);assert.deepEqual(state.statX,[55,54,51]);});
-check('SD textbook sums and standard deviation',()=>{state.statX=[55,54,51,55,53,53,54,52];const f2=new Function('state',stats+'\nreturn {statSumsSD,statVarsSD};')(state);assert.deepEqual(f2.statSumsSD(),{n:8,sx:427,sx2:22805});const r=f2.statVarsSD();assert.ok(Math.abs(r.xbar-53.375)<1e-10);assert.ok(Math.abs(r.sig-1.316956719)<1e-9);assert.ok(Math.abs(r.s-1.407885953)<1e-9);});
-check('REG actual handler and repeated DT',()=>{Object.assign(state,{calcMode:'REG',statX:[],statY:[],statLastEntry:null});dt('2,5');dt('');dt('3,7');assert.deepEqual(state.statX,[2,2,3]);assert.deepEqual(state.statY,[5,5,7]);});
+check('SD textbook sums and standard deviation',()=>{state.statX=[55,54,51,55,53,53,54,52];state.statFreq=[];const f2=new Function('state',stats+'\nreturn {statSumsSD,statVarsSD};')(state);assert.deepEqual(f2.statSumsSD(),{n:8,sx:427,sx2:22805});const r=f2.statVarsSD();assert.ok(Math.abs(r.xbar-53.375)<1e-10);assert.ok(Math.abs(r.sig-1.316956719)<1e-9);assert.ok(Math.abs(r.s-1.407885953)<1e-9);});
+check('REG actual handler and repeated DT',()=>{Object.assign(state,{calcMode:'REG',statX:[],statY:[],statFreq:[],statLastEntry:null});dt('2,5');dt('');dt('3,7');assert.deepEqual(state.statX,[2,2,3]);assert.deepEqual(state.statY,[5,5,7]);});
 check('REG CL deletes pair',()=>{dt('2,5',true);assert.deepEqual(state.statX,[2,3]);assert.deepEqual(state.statY,[5,7]);});
 check('REG bad input shows error',()=>{dt('3');assert.equal(state.resultStr,'Error');assert.deepEqual(state.statX,[2,3]);});
 
