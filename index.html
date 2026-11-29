@@ -3152,6 +3152,8 @@ function toRPN(tokens){
 function convertAngle(a,source,target){const r=a*(source==='ᴰ'?Math.PI/180:source==='ᴳ'?Math.PI/200:1);return target==='DEG'?r*180/Math.PI:target==='GRAD'?r*200/Math.PI:r;}
 function evalRPN(rpn){
   const st=[];
+  const push=v=>{if(typeof v==='number'){if(!Number.isFinite(v)||Math.abs(v)>=1e100)throw Error('Math Error');v=Math.abs(v)<1e-99?0:v;}st.push(v);};
+  const power=(x,y)=>{if(x===0&&y<=0)return NaN;if(x<0&&!Number.isInteger(y)){const d=1/y;const n=Math.round(d);if(Number.isSafeInteger(n)&&Math.abs(n%2)===1&&Math.abs(d-n)<=1e-12*Math.abs(n))return -Math.pow(-x,y);return NaN;}return Math.pow(x,y);};
   const take=()=>{if(!st.length)throw Error('Chybí operand');return st.pop();};
   const toRad=v=>state.drg==='DEG'?v*Math.PI/180:state.drg==='GRAD'?v*Math.PI/200:v;
   const fromRad=r=>state.drg==='DEG'?r*180/Math.PI:state.drg==='GRAD'?r*200/Math.PI:r;
@@ -3188,7 +3190,7 @@ const map={
   log:a=>Math.log10(a), ln:a=>Math.log(a), exp:a=>Math.exp(a),
   sqrt:a=>Math.sqrt(a), cbrt:a=>Math.cbrt(a), root:(y,x)=>y===0?NaN:x<0&&Number.isInteger(y)&&Math.abs(y%2)===1?-Math.pow(-x,1/y):x**(1/y),
   abs:a=>Math.abs(a), ceil:a=>Math.ceil(a), floor:a=>Math.floor(a), inv:a=>1/a,
-  pow10:a=>10**a, pow:(a,b)=>a**b, nCr:(n,r)=>comb(n,r), nPr:(n,r)=>perm(n,r),
+  pow10:a=>10**a, pow:(a,b)=>power(a,b), nCr:(n,r)=>comb(n,r), nPr:(n,r)=>perm(n,r),
   gcd:(a,b)=>gcd(a,b), lcm:(a,b)=>lcm(a,b), mod:(a,b)=>mod(a,b),
   'RAN#':()=>Math.floor(Math.random()*1000)/1000, Rnd:a=>state.fix!=null?Number(a.toFixed(state.fix)):Number(a.toPrecision(state.sci==null?10:state.sci||10)),
 
@@ -3200,19 +3202,19 @@ const map={
 };
 
   for(const t of rpn){
-    if(t.type==='num'){ if(!Number.isFinite(t.value)||Math.abs(t.value)>=1e100)throw Error('Math Error');st.push(t.value); continue; }
+    if(t.type==='num'){ if(!Number.isFinite(t.value)||Math.abs(t.value)>=1e100)throw Error('Math Error');push(t.value); continue; }
     if(t.type==='op'){
-      if(t.op==='unary-'){ st.push(-take()); continue; }
-      if('ᴰᴿᴳ'.includes(t.op)){const a=take();st.push(convertAngle(a,t.op,state.drg));continue;}
-      if(/^stat223[123]$/.test(t.op)){st.push(statValue(t.op.slice(4),take()));continue;}
-      if(t.op==='square'||t.op==='cube'||t.op==='reciprocal'){const a=take();st.push(t.op==='square'?a*a:t.op==='cube'?a*a*a:1/a);continue;}
-      if(t.op==='!'){ st.push(fact(take())); continue; }
-      if(t.op==='%post'){ st.push(take()/100); continue; }
+      if(t.op==='unary-'){ push(-take()); continue; }
+      if('ᴰᴿᴳ'.includes(t.op)){const a=take();push(convertAngle(a,t.op,state.drg));continue;}
+      if(/^stat223[123]$/.test(t.op)){push(statValue(t.op.slice(4),take()));continue;}
+      if(t.op==='square'||t.op==='cube'||t.op==='reciprocal'){const a=take();push(t.op==='square'?a*a:t.op==='cube'?a*a*a:1/a);continue;}
+      if(t.op==='!'){ push(fact(take())); continue; }
+      if(t.op==='%post'){ push(take()/100); continue; }
       const b=take(), a=take();
-      st.push(t.op==='+'?a+b:t.op==='-'?a-b:(t.op==='*'||t.op==='implicit')?a*b:t.op==='/'?a/b:t.op==='^'?a**b:mod(a,b));
+      push(t.op==='+'?a+b:t.op==='-'?a-b:(t.op==='*'||t.op==='implicit')?a*b:t.op==='/'?a/b:t.op==='^'?power(a,b):mod(a,b));
       continue;
     }
-    if(t.type==='func'){ const fn=Object.prototype.hasOwnProperty.call(map,t.name)?map[t.name]:null;if(!fn||t.argc!==fn.length)throw Error('Chybný počet argumentů');const args=[]; for(let i=0;i<t.argc;i++) args.unshift(take()); st.push(fn(...args)); continue; }
+    if(t.type==='func'){ const fn=Object.prototype.hasOwnProperty.call(map,t.name)?map[t.name]:null;if(!fn||t.argc!==fn.length)throw Error('Chybný počet argumentů');const args=[]; for(let i=0;i<t.argc;i++) args.unshift(take()); push(fn(...args)); continue; }
   }
   if(st.length!==1) throw Error('Chybný výraz'); const v=st[0];if(typeof v==='number'){if(!Number.isFinite(v)||Math.abs(v)>=1e100)throw Error('Math Error');return Math.abs(v)<1e-99?0:v;}if(v&&v.t==='pair'&&[v.a,v.b].some(n=>!Number.isFinite(n)||Math.abs(n)>=1e100))throw Error('Math Error');return v;
 }
