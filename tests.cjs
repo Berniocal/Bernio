@@ -39,4 +39,10 @@ check('REG actual handler and repeated DT',()=>{Object.assign(state,{calcMode:'R
 check('REG CL deletes pair',()=>{dt('2,5',true);assert.deepEqual(state.statX,[2,3]);assert.deepEqual(state.statY,[5,7]);});
 check('REG bad input shows error',()=>{dt('3');assert.equal(state.resultStr,'Error');assert.deepEqual(state.statX,[2,3]);});
 
+
+for(const [raw,w] of [['-2^4',-16],['(-2)^4',16],['2^-3',.125],['2^3^2',64],['2^3\u2060^(2)',512],['-2\u2060^(2)',-4],['2(3+4)',14],['(2+3)(4+1)',25],['2π',2*Math.PI],['3e',3*Math.E],['2sqrt(9)',6],['(2+3',5],['2*(3+4',14],['1÷2π',1/(2*Math.PI)],['2+3\u2060^(2)',11]]){
+ check('MS precedence '+raw,()=>{const got=f.quickEvalToNumber(raw);assert.ok(Number.isFinite(got)&&Math.abs(got-w)<1e-10,got+' != '+w);});
+}
+check('Rnd Fix 3',()=>{state.fix=3;assert.ok(Math.abs(f.quickEvalToNumber('Rnd(10/3)*3')-9.999)<1e-10);state.fix=null;});
+
 console.log(count+' Bernio main editor, math and memory checks passed');
