@@ -1,0 +1,25 @@
+{
+  "id": "./",
+  "name": "Bernio 82 CE X – test",
+  "short_name": "Bernio 82",
+  "lang": "cs",
+  "start_url": "./?offline=1",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f1722",
+  "theme_color": "#30343b",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
