@@ -327,7 +327,7 @@ body.exam-on .calc{
 .botgrid .legend.alpha{color:#ff9eae}
 .pink .legend{color:#594000}
 .pink .legend.alpha{color:#8f2540}
-</style><style>.ce-root{display:inline-flex;align-items:baseline;vertical-align:middle}.ce-root>span{border-top:1.5px solid currentColor;padding:.04em .1em}.ce-root>sup{font-size:.52em;align-self:flex-start}.ce-exp{font-size:.68em;vertical-align:super}#exprWrap,.res{min-height:2em;height:auto;overflow-x:hidden}.ce-frac .ce-frac{font-size:.85em}</style><style>.ce-overwrite .caret{background:currentColor;width:.5em;opacity:.7}</style><style>#ceGrid{position:absolute;inset:15px 3px 3px;background:var(--lcd);color:var(--lcd-text);z-index:2;overflow:auto;padding:2px;font:13px ui-monospace,monospace}#ceGrid[hidden]{display:none}#ceGrid table{width:100%;border-collapse:collapse;table-layout:fixed}#ceGrid th,#ceGrid td{border:1px solid #87978b;text-align:right;padding:2px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#ceGrid th:first-child{width:2em}#ceGrid td.sel{background:#263b30;color:white}#ceGrid .ce-entry{position:sticky;bottom:0;background:var(--lcd);border-top:1px solid #789080;min-height:1em;font-size:13px}#ceGrid .ce-stat-value{display:flex;justify-content:space-between;padding:1px 5px}</style><style>.res{width:100%;min-width:0;font-weight:600}.display{min-height:122px}.ce-line #exprWrap{white-space:normal;overflow:auto;max-height:4.6em;font-size:clamp(16px,4.7vw,22px)}.ce-line #expr{white-space:pre-wrap;overflow-wrap:anywhere}.ce-line.ce-small #exprWrap{font-size:clamp(12px,3.8vw,16px);max-height:6.9em}.ce-line .res{font-size:clamp(16px,4.7vw,22px)}.badge{font-size:10px}.badges{gap:5px}.ce-line.ce-overwrite .caret{height:.3em}</style><style>#ceMenu button[hidden]{display:none}#ceMenu{padding:1px 3px}#ceMenu button{padding:2px 4px;line-height:1.15;font-size:12px}#ceMenu>b{display:block;font-size:11px;line-height:1.2}</style><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg" type="image/svg+xml"><meta name="theme-color" content="#30343b"></head>
+</style><style>.ce-root{display:inline-flex;align-items:baseline;vertical-align:middle}.ce-root>span{border-top:1.5px solid currentColor;padding:.04em .1em}.ce-root>sup{font-size:.52em;align-self:flex-start}.ce-exp{font-size:.68em;vertical-align:super}#exprWrap,.res{min-height:2em;height:auto;overflow-x:hidden}.ce-frac .ce-frac{font-size:.85em}</style><style>.ce-overwrite .caret{background:currentColor;width:.5em;opacity:.7}</style><style>#ceGrid{position:absolute;inset:15px 3px 3px;background:var(--lcd);color:var(--lcd-text);z-index:2;overflow:auto;padding:2px;font:13px ui-monospace,monospace}#ceGrid[hidden]{display:none}#ceGrid table{width:100%;border-collapse:collapse;table-layout:fixed}#ceGrid th,#ceGrid td{border:1px solid #87978b;text-align:right;padding:2px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#ceGrid th:first-child{width:2em}#ceGrid td.sel{background:#263b30;color:white}#ceGrid .ce-entry{position:sticky;bottom:0;background:var(--lcd);border-top:1px solid #789080;min-height:1em;font-size:13px}#ceGrid .ce-stat-value{display:flex;justify-content:space-between;padding:1px 5px}</style><style>.res{width:100%;min-width:0;font-weight:600}.display{min-height:122px}.ce-line #exprWrap{white-space:normal;overflow:auto;max-height:4.6em;font-size:clamp(16px,4.7vw,22px)}.ce-line #expr{white-space:pre-wrap;overflow-wrap:anywhere}.ce-line.ce-small #exprWrap{font-size:clamp(12px,3.8vw,16px);max-height:6.9em}.ce-line .res{font-size:clamp(16px,4.7vw,22px)}.badge{font-size:10px}.badges{gap:5px}.ce-line.ce-overwrite .caret{height:.3em}</style><style>#ceMenu button[hidden]{display:none}#ceMenu{padding:1px 3px}#ceMenu button{padding:2px 4px;line-height:1.15;font-size:12px}#ceMenu>b{display:block;font-size:11px;line-height:1.2}</style><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg" type="image/svg+xml"><meta name="theme-color" content="#30343b"><style>.ce-power{display:inline-block;white-space:nowrap;vertical-align:baseline}.ce-exp .ce-slot{min-width:.55em;min-height:.75em;box-sizing:border-box}.ce-slot{border:1px solid currentColor;opacity:.7}</style></head>
 <body>
 <div class="calc" id="calc">
   <div class="model-top"><b>BERNIO</b><span>82 CE X · TEST</span></div>
@@ -1530,7 +1530,7 @@ if (raw[i] === '^' && raw[i+1] === '(') {
     const ci=ceConstIndex(ch),vi=ceConvIndex(ch);
     if(ci>=0){push(CE_CONSTANTS[ci][0],1);i++;continue;}
     if(vi>=0){push(CE_CONVERSIONS[vi][0],1);i++;continue;} 
-   const pretty = ch==='*' ? '×'
+   const pretty = ch==='ℯ'?'e':ch==='*' ? '×'
   : ch==='/' ? '÷'
   : ch==='-' ? '−'
   : ch==='.' ? (state.decSep===',' ? ',' : '.')
@@ -3157,7 +3157,7 @@ function ceTableValues(f,g,start,end,step,two){
 }
 function ceFracHTML(n,d){return '<span class="ce-frac"><span class="ce-n">'+n+'</span><span class="ce-d">'+d+'</span></span>';}
 
-const CE_TEMPLATES={'«':['»',2],'⟦':['⟧',3],'⟨':['⟩',1],'⟪':['⟫',1],'⟬':['⟭',2],'⟮':['⟯',2],'⟰':['⟱',1],'⟲':['⟳',1]};
+const CE_TEMPLATES={'«':['»',2],'⟦':['⟧',3],'⟨':['⟩',1],'⟪':['⟫',1],'⟬':['⟭',2],'⟮':['⟯',2],'⟰':['⟱',1],'⟲':['⟳',1],'⦅':['⦆',2],'⦉':['⦊',1],'⦗':['⦘',1],'⦃':['⦄',1]};
 function ceFracRanges(raw){
  const stack=[],ranges=[];
  for(let i=0;i<raw.length;i++){
@@ -3194,6 +3194,8 @@ function ceStructuredHTML(raw,cursor){
        else if(f.kind==='⟬')out+='log<sub>'+p[0]+'</sub>('+p[1]+')';
        else if(f.kind==='⟮')out+='<span class="ce-root"><sup>'+p[0]+'</sup>√<span>'+p[1]+'</span></span>';
        else if(f.kind==='⟰')out+='<sup class="ce-exp">'+p[0]+'</sup>';
+       else if(f.kind==='⦅')out+='<span class="ce-power">'+p[0]+'<sup class="ce-exp">'+p[1]+'</sup></span>';
+       else if(['⦉','⦗','⦃'].includes(f.kind))out+='<span class="ce-power">'+(f.kind==='⦉'?'10':f.kind==='⦗'?'e':'×10')+'<sup class="ce-exp">'+p[0]+'</sup></span>';
        else if(f.kind==='⟲')out+='|'+p[0]+'|';
        pos=f.end+1;
      }else{
@@ -3233,13 +3235,25 @@ function ceInsertTemplate(kind,postfix=false){
  else{state.raw=state.raw.slice(0,p)+kind+'¦'.repeat(count-1)+end+state.raw.slice(p);state.cursor=p+1;}
  state.shift=false;state.alpha=false;render();
 }
+function ceHasPowerBase(raw,p){
+ const ch=raw[p-1]||'';
+ return !!ch&&(/\d|[A-FXYMπℯ)!%°′″]/.test(ch)||ceConstIndex(ch)>=0||ceFracRanges(raw).some(f=>f.end+1===p));
+}
+function ceInsertPower(){
+ if(state.resultShown&&!state.editAfterResult){ceInsertTemplate('⟰',true);return;}
+ ceInsertTemplate(ceHasPowerBase(state.raw,state.cursor)?'⟰':'⦅');
+}
+function ceInsertFixedPower(exponent){
+ if(state.resultShown&&!state.editAfterResult||ceHasPowerBase(state.raw,state.cursor))return false;
+ clearForNewEntry();const p=state.cursor;state.raw=state.raw.slice(0,p)+'⦅¦'+exponent+'⦆'+state.raw.slice(p);state.cursor=p+1;state.shift=state.alpha=false;render();return true;
+}
 function ceInsertFraction(mixed=false){if(state.ceLine){insRaw('ʟ');return;}ceInsertTemplate(mixed?'⟦':'«');}
 function ceMoveFraction(dir){
  const f=ceFracRanges(state.raw).filter(f=>state.cursor>f.start&&state.cursor<=f.end).sort((a,b)=>(a.end-a.start)-(b.end-b.start))[0];
  if(state.shift&&f&&(dir==='left'||dir==='right')){state.cursor=dir==='left'?f.start:f.end+1;state.shift=false;render();return true;}
  if(dir==='down'||dir==='up'){
    if(!f)return false;
-   const i=f.parts.findIndex(([a,b])=>state.cursor>=a&&state.cursor<=b),j=i+(dir==='down'?1:-1);
+   const i=f.parts.findIndex(([a,b])=>state.cursor>=a&&state.cursor<=b),j=i+(f.kind==='⦅'?(dir==='up'?1:-1):(dir==='down'?1:-1));
    if(i<0||j<0||j>=f.parts.length)return false;
    state.cursor=f.parts[j][0]+Math.min(state.cursor-f.parts[i][0],f.parts[j][1]-f.parts[j][0]);
  }else if(dir==='left')state.cursor=Math.max(0,state.cursor-1);
@@ -3268,6 +3282,14 @@ function ceNormalizeTemplates(raw){
      else if(f.kind==='⟬')out+='logb('+p.join(',')+')';
      else if(f.kind==='⟮')out+='root('+p.join(',')+')';
      else if(f.kind==='⟰')out+='^('+p[0]+')';
+     else if(f.kind==='⦅')out+='(('+p[0]+')^('+p[1]+'))';
+     else if(f.kind==='⦉')out+='(10^('+p[0]+'))';
+     else if(f.kind==='⦗')out+='exp('+p[0]+')';
+     else if(f.kind==='⦃'){
+       const exponent=p[0].replace(/−/g,'-');
+       if(!/[0-9.]$/.test(out)||!/^[-+]?\d+$/.test(exponent))throw Error('Syntax ERROR');
+       out+='E'+exponent;
+     }
      else if(f.kind==='⟲')out+='abs('+p[0]+')';
      i=f.end+1;
    }return out;
@@ -3671,6 +3693,7 @@ function tokenize(s){
       }
       t.push({type:'num',value:+num}); i=j; continue;
     }
+    if(c==='ℯ'){t.push({type:'num',value:Math.E,cePhysical:true});i++;continue;}
     if(s.startsWith('PI',i)){t.push({type:'num',value:Math.PI,cePi:true});i+=2;continue;}
     if(s.startsWith('ANS',i)){t.push({type:'num',value:state.ans,ceAns:true});i+=3;continue;}
     if(lettr(c)){ let j=i+1, id=c; while(j<s.length&&/[A-Za-z0-9_#]/.test(s[j])) id+=s[j++]; t.push({type:'id',value:id}); i=j; continue; }
@@ -4908,7 +4931,12 @@ function endExamScan(){ /* Teacher currently issues START QR only; no unauthenti
     if(id==='btnSD'){take(e);if(wantsAlphaCapture()){handleAlphaVar('Y');return;}shift();state.ceFactor=false;state.eng=false;state.dmsDisplay=false;fractionToggle(sh);return;}
     if(id==='btnInv'&&wantsAlphaCapture()){take(e);handleAlphaVar('C');return;}
     if(id==='btnSqrt'){take(e);state.ceLine?insert(sh?'cbrt(':'sqrt('):ceInsertTemplate(sh?'⟪':'⟨');return;}
-    if(id==='btnPow'){take(e);if(state.ceLine){if(sh)insert('root(');else{shift();opAfterResult('^');}}else ceInsertTemplate(sh?'⟮':'⟰',!sh);return;}
+    if(id==='btnPow'){take(e);if(state.ceLine){if(sh)insert('root(');else{shift();opAfterResult('^');}}else if(sh)ceInsertTemplate('⟮');else ceInsertPower();return;}
+    if(!state.ceLine&&id==='btnPow2'&&!sh&&!al&&ceInsertFixedPower('2')){take(e);return;}
+    if(!state.ceLine&&id==='btnPow3'&&!sh&&!al&&ceInsertFixedPower('3')){take(e);return;}
+    if(!state.ceLine&&sh&&b.dataset.fn==='log'){take(e);ceInsertTemplate('⦉');return;}
+    if(!state.ceLine&&sh&&b.dataset.fn==='ln'){take(e);ceInsertTemplate('⦗');return;}
+    if(id==='btnEXP'&&!sh&&!al&&!state.ceLine){take(e);ceInsertTemplate('⦃',true);return;}
     if(id==='btnPow3'&&al){take(e);insert(state.ceLine?'\n':':');return;}
     if(id==='btnFracKey'){take(e);ceInsertFraction(sh);return;}
     if(id==='btnDpad'){
@@ -4921,7 +4949,7 @@ function endExamScan(){ /* Teacher currently issues START QR only; no unauthenti
     if(id==='btnParR'&&sh){take(e);insert(',');return;}
     if(id==='btnRCLSTO'){take(e);shift();if(sh){show('RECALL',Object.keys(state.memVars).map(k=>[k+' = '+(state.memVars[k]??0),()=>{state.waitingRCL=true;handleAlphaVar(k);}]));}else{state.waitingSTO=true;state.waitingRCL=false;render();}return;}
     if(id==='btnAns'&&sh){take(e);insert('%');return;}
-    if(id==='btnEXP'&&al){take(e);insert(String(Math.E));return;}
+    if(id==='btnEXP'&&al){take(e);insert('ℯ');return;}
     if(id==='btnDot'&&sh){take(e);insert(String(Math.floor(Math.random()*1000)/1000));return;}
     if(id==='btnDot'&&al){take(e);insert('RanInt(');return;}
     if(id==='btnDMSsym'&&sh){take(e);shift();if(state.resultShown&&state.lastRes?.type==='num'){try{cePrimeFactors(state.lastRes.v);state.ceFactor=!state.ceFactor;state.frac=false;state.eng=false;state.dmsDisplay=false;updateResultView();}catch(_){state.resultStr='CHYBA výpočtu';render();}}return;}
