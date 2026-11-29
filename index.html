@@ -357,7 +357,7 @@ body.exam-on .calc{
      <button class="key fn" data-trig="tan"><span class="legend">tan⁻¹</span><span class="legend alpha">F</span><span class="main">tan</span></button>
 
       <button class="key fn" id="btnRCLSTO"><span class="legend">STO</span><span class="main">RCL</span></button>
-      <button class="key fn" id="btnENG"><span class="main">ENG</span></button>
+      <button class="key fn" id="btnENG"><span class="legend">←</span><span class="main">ENG</span></button>
       <button class="key fn" data-ins="(" id="btnParL"><span class="main">(</span></button>
       <button class="key fn" data-ins=")" id="btnParR"><span class="legend alpha">X</span><span class="main">)</span></button>
       <button class="key fn" data-ins="," id="btnComma"><span class="legend">;</span><span class="legend alpha">Y</span><span class="main">,</span></button>
@@ -2292,7 +2292,15 @@ onPD(qs('#btnRCLSTO'), ()=>{
 });
 
 
-onPD(qs('#btnENG'),()=>{ state.eng=!state.eng; if(state.resultShown) updateResultView(); render(); });
+function engineeringKey(){
+ const reverse=state.shift;state.shift=false;
+ if(!state.resultShown||state.editAfterResult){evaluate();if(!state.lastRes)return;}
+ if(state.lastRes?.type!=='num'||!Number.isFinite(state.lastRes.v))return;
+ const x=state.lastRes.v,base=x===0?0:Math.floor(Math.log10(Math.abs(x))/3)*3;
+ state.engExponent=Math.max(-99,Math.min(99,reverse?(state.eng?state.engExponent:base)+3:state.eng?state.engExponent-3:base));
+ state.eng=true;state.frac=false;state.dmsDisplay=false;updateResultView();
+}
+onPD(qs('#btnENG'),engineeringKey);
 onPD(qs('#btnMpm'), ()=>{
   // SD/REG: DT (registrace dat). V manuálu je DT na klávese M+.
   if (!state.shift && !state.alpha && (state.calcMode === 'SD' || state.calcMode === 'REG')) {
@@ -2656,6 +2664,7 @@ function equalsKey(){
 
   // běžné "="; další část několikanásobného výrazu má přednost.
   if(state.multiQueue.length&&state.resultShown&&!state.editAfterResult){state.raw=state.multiQueue.shift();state.cursor=state.raw.length;state.repeat=null;evaluate(true);return;}
+  if(state.resultShown&&!state.editAfterResult&&state.historyPos!==null){state.historyPos=null;state.historyDraft=null;}
   if (state.resultShown && !state.editAfterResult && state.repeat){
     const sym = prettyOp(state.repeat.op);
     state.raw = 'Ans' + sym + String(state.repeat.rhs);
@@ -3368,7 +3377,7 @@ function applyDecSepToStr(s){
   if(!isFinite(x)) return String(x);
   if(x===0) return '0';
   const e=Math.floor(Math.log10(Math.abs(x)));
-  const E=Math.floor(e/3)*3;
+  const E=state.eng&&Number.isFinite(state.engExponent)?state.engExponent:Math.floor(e/3)*3;
   const m=x/10**E;
   let mant = stripZeros(m.toPrecision(10));
   if (state.decSep===',') mant = mant.replace(/\./g, ',');
@@ -3639,13 +3648,13 @@ function updateResultView(){
 
     // 2) Pokud výstup je ve vědeckém zápisu a uživatel je v SCI režimu,
     //    přegeneruj mantisu přesně na počet platných číslic z state.sci (0→10).
-    if (typeof body === 'string' && /class="sci"/.test(body) && state.sci != null){
+    if (!state.eng && typeof body === 'string' && /class="sci"/.test(body) && state.sci != null){
       const n = (state.sci|0) === 0 ? 10 : Math.max(1, Math.min(10, state.sci|0));
       body = toScientificDigits(state.lastRes.v, n);
     }
 
     // 3) Globální limit: max 10 číslic (nepočítá se znamení, čárky, "×10^a")
-    const limited = limitDigits10(body, state.lastRes.v);
+    const limited = state.eng?body:limitDigits10(body, state.lastRes.v);
     state.resultStr = limited + (state.percentSuffix || '');
   }
   else if (state.lastRes.type === 'pair'){
