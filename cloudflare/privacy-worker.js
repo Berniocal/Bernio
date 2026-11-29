@@ -1,7 +1,7 @@
 // Bernio Teacher privacy v2 — requires D1 binding DB, secret TEACHER_KEY (>=32 chars)
 // and a Cron Trigger "* * * * *". No real names or device metadata are stored.
 const ORIGINS=new Set(["https://bernio.cz","https://www.bernio.cz","https://berniocal.github.io"]);
-const LIFETIME=3*60*60;
+const MAX_MINUTES=180;
 const now=()=>Math.floor(Date.now()/1000);
 const dayCZ=(t=Date.now())=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Prague",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(t));
 const validCode=x=>typeof x==="string"&&/^[A-Z0-9]{3}$/.test(x);
@@ -58,10 +58,12 @@ export default {
    if(path==="/api/qr"&&method==="POST"){
     const b=await req.json().catch(()=>({})),code=b.code,day=b.day,from=b.fromTs,to=b.toTs;
     if(!validCode(code)||day!==today||b.type!=="START"||!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||to<=t||from<t-60||to<=from||to-from>300||dayCZ(from*1000)!==day||dayCZ(to*1000)!==day)return bad("Invalid START window (today, max 5 min)");
+    const minutes=b.examMinutes;
+    if(!Number.isInteger(minutes)||minutes<1||minutes>MAX_MINUTES)return bad("Invalid exam duration (1–180 min)");
     const aliases=b.aliases;
     if(!Array.isArray(aliases)||aliases.length<1||aliases.length>200||aliases.some(x=>!validAlias(x))||new Set(aliases).size!==aliases.length)return bad("Invalid assigned student codes");
     try{
-     const statements=[prep(db,"INSERT INTO privacy_codes(day,code) VALUES (?,?)",day,code),prep(db,"INSERT INTO privacy_rooms(day,code,created,from_ts,to_ts,expires) VALUES (?,?,?,?,?,?)",day,code,t,from,to,to+LIFETIME)];
+     const statements=[prep(db,"INSERT INTO privacy_codes(day,code) VALUES (?,?)",day,code),prep(db,"INSERT INTO privacy_rooms(day,code,created,from_ts,to_ts,expires) VALUES (?,?,?,?,?,?)",day,code,t,from,to,to+minutes*60)];
      // 33 aliases per statement keeps D1 bound params <= 100.
      for(let i=0;i<aliases.length;i+=33){const chunk=aliases.slice(i,i+33);statements.push(prep(db,"INSERT INTO privacy_aliases(day,code,alias) VALUES "+chunk.map(()=>"(?,?,?)").join(","),...chunk.flatMap(a=>[day,code,a])));}
      await db.batch(statements);
