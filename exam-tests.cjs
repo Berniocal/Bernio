@@ -26,7 +26,8 @@ async function testExam(html){
  nav.onLine=false;await sut.Exam.start(payload);check('offline start rejected',calls.length===0);nav.onLine=true;
  pinned=false;await sut.Exam.start(payload);check('pin confirmation required',calls.length===0);pinned=true;
  failJoin=true;await sut.Exam.start(payload);check('join failure does not consume token',!sut.Exam.state.active&&!map.has('bernio.exam.usedTokens.v1'));failJoin=false;calls.length=0;
- await sut.Exam.start(payload);
+ await Promise.all([sut.Exam.start(payload),sut.Exam.start(payload)]);
+ check('concurrent START joins only once',calls.filter(c=>c.url==='api/join').length===1);
  check('join request matches Teacher',calls[0].url==='api/join'&&calls[0].body.code==='T82'&&calls[0].body.name==='Žák 1');
  check('reset invoked on successful join',resets===1);
  check('active only after successful join',sut.Exam.state.active&&state.examActive&&state.examCode==='T82');
@@ -39,7 +40,7 @@ async function testExam(html){
  check('lock recorded',JSON.parse(map.get('bernio.exam.usedTokens.v1'))['mock-token'].locked);
  check('lock event with reason',calls.at(-1).url==='api/event'&&calls.at(-1).body.reason==='hidden'&&calls.at(-1).body.locked===true);
  check('heartbeat stopped on lock',intervals.size===0);
- const count=calls.length;doc.hidden=false;check('locked page cannot rejoin',state.examLocked);state.examLocked=false;await sut.Exam.start(payload);check('used token rejected after reload equivalent',calls.length===count);
+ const count=calls.length;doc.hidden=false;check('locked page state',state.examLocked);await sut.Exam.start({...payload,token:'new-on-locked-page'});check('locked page cannot join even with new token',calls.length===count);state.examLocked=false;await sut.Exam.start(payload);check('used token rejected after reload equivalent',calls.length===count);
  await sut.Exam.start({...payload,token:'mock-2'});nav.onLine=false;win.fire('offline');check('offline violation',calls.at(-1).body.type==='offline'&&calls.at(-1).body.reason==='offline'&&!sut.Exam.state.active);
  nav.onLine=true;state.examLocked=false;await sut.Exam.start({...payload,token:'mock-3'});win.innerWidth=300;win.fire('resize');check('viewport violation',calls.at(-1).body.reason==='viewport'&&!sut.Exam.state.active);
  state.examLocked=false;await sut.Exam.start({...payload,token:'mock-4'});win.fire('pagehide');check('pagehide violation',calls.at(-1).body.reason==='pagehide'&&!sut.Exam.state.active);
