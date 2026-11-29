@@ -124,7 +124,7 @@ summary{cursor:pointer;color:var(--muted);font-weight:600;font-size:13px}
     <div id="used" hidden></div>
   </section>
   <section class="panel" aria-label="Přehled žáků">
-    <div class="room-head"><h2>Žáci <span id="curCode" class="room-code">—</span></h2><div class="tools"><a id="shareLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none">Otevřít</a><button id="copyLink" type="button" style="display:none" title="Soukromý odkaz obsahuje jména. Sdílej pouze s oprávněnou osobou.">Sdílet přehled</button></div></div><div id="expiry" class="status"></div>
+    <div class="room-head"><h2>Žáci <span id="curCode" class="room-code">—</span></h2><div class="tools"><a id="shareLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none">Otevřít</a><button id="copyLink" type="button" style="display:none" title="Soukromý odkaz zpřístupní i zašifrovaná jména. Sdílej pouze s oprávněnou osobou.">Sdílet přehled</button></div></div><div id="expiry" class="status"></div>
     <div class="summary">
       <div class="metric"><b id="countAll">—</b><small>Přihlášeno</small></div>
       <div class="metric"><b id="countGood">—</b><small>V pořádku</small></div>
@@ -157,6 +157,15 @@ const SESSION_KEY='bernio.privacy.v3.active';
 const tokenOK=t=>typeof t==='string'&&/^[a-f0-9]{64}$/.test(t);
 const numberOK=n=>/^(?:[1-9]|[1-9][0-9])$/.test(n);
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+const bytesHex=x=>Uint8Array.from(x.match(/../g)||[],v=>parseInt(v,16));
+const hex=x=>Array.from(new Uint8Array(x),v=>v.toString(16).padStart(2,'0')).join('');
+const b64=x=>btoa(Array.from(new Uint8Array(x),v=>String.fromCharCode(v)).join('')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64=x=>Uint8Array.from(atob(x.replace(/-/g,'+').replace(/_/g,'/')),v=>v.charCodeAt(0));
+const context=x=>new TextEncoder().encode(x.day+'|'+x.code+'|'+x.viewToken);
+async function sealNames(room,names){const iv=crypto.getRandomValues(new Uint8Array(12)),key=await crypto.subtle.importKey('raw',bytesHex(room.shareKey),'AES-GCM',false,['encrypt']);const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:context(room)},key,new TextEncoder().encode(JSON.stringify(names)));return {iv:hex(iv),cipher:b64(cipher)};}
+async function openNames(room,shareKey){const key=await crypto.subtle.importKey('raw',bytesHex(shareKey),'AES-GCM',false,['decrypt']);const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytesHex(room.sealed.iv),additionalData:context(room)},key,unb64(room.sealed.cipher));return sanitizeMap(JSON.parse(new TextDecoder().decode(plain)));}
+const validSealed=x=>!!x&&typeof x.iv==='string'&&/^[a-f0-9]{24}$/.test(x.iv)&&typeof x.cipher==='string'&&/^[A-Za-z0-9_-]+$/.test(x.cipher)&&x.cipher.length<=50000;
+let shareGeneration=0;
 function saveSession(){try{if(roomSession)sessionStorage.setItem(SESSION_KEY,JSON.stringify(roomSession));else sessionStorage.removeItem(SESSION_KEY);}catch(_){}}
 function sanitizeMap(m){const out={};if(m&&typeof m==='object'&&!Array.isArray(m))for(const [k,v] of Object.entries(m))if(numberOK(k)&&typeof v==='string')out[k]=v.slice(0,80);return out;}
 function validSession(x){return !!x&&/^[A-Z0-9]{3}$/.test(x.code)&&/^\d{4}-\d{2}-\d{2}$/.test(x.day)&&tokenOK(x.viewToken)&&Number.isFinite(x.expires)&&x.expires>Date.now()/1000&&x.expires<Date.now()/1000+86400;}
@@ -170,12 +179,19 @@ function normalizeCode(s){ return (s||'').toUpperCase().replace(/[^A-Z0-9]/g,'')
 /* ===== Sdílený odkaz pro zobrazení rosteru na jiném PC =====
    Odkaz obsahuje ?code=ABC, takže ho stačí otevřít kdekoliv (učebna, jiný prohlížeč).
    GDPR: žádná data o zařízení, jen kód v URL (stejně jako je na QR). */
-function updateShareLink(code){
- const a=$('shareLink'),b=$('copyLink');a.removeAttribute('href');
- if(!code||!roomSession||!tokenOK(roomSession.viewToken)){a.style.display='none';b.style.display='none';return;}
- const u=new URL(location.href);u.search='';u.hash='';u.hash='view='+encodeURIComponent(JSON.stringify({code:roomSession.code,day:roomSession.day,viewToken:roomSession.viewToken,expires:roomSession.expires,names:aliasMap}));
- a.href=u.toString();a.style.display='inline';b.style.display='inline';
- b.onclick=async()=>{if(!confirm('Odkaz obsahuje jména žáků a soukromý klíč pro sledování. Sdílet jen s oprávněnou osobou?'))return;try{await navigator.clipboard.writeText(u.toString());showToast('Soukromý odkaz zkopírován.');}catch(_){prompt('Soukromý odkaz:',u.toString());}};
+async function updateShareLink(code){
+ const generation=++shareGeneration,a=$('shareLink'),b=$('copyLink');a.removeAttribute('href');a.style.display='none';b.style.display='none';b.onclick=null;
+ const room=roomSession;if(!code||!room||!tokenOK(room.viewToken))return;
+ try{
+  let sealed;
+  if(tokenOK(room.shareKey))sealed=await sealNames(room,aliasMap);
+  else if(validSealed(room.sealed))sealed=room.sealed;
+  else return;
+  if(generation!==shareGeneration||roomSession!==room||Date.now()/1000>=room.expires)return;
+  const u=new URL(location.href);u.search='';u.hash='';u.hash='view='+encodeURIComponent(JSON.stringify({code:room.code,day:room.day,viewToken:room.viewToken,expires:room.expires,sealed}));
+  a.href=u.toString();a.style.display='inline';b.style.display='inline';
+  b.onclick=async()=>{if(!confirm('Soukromý odkaz zpřístupní přehled včetně jmen do skončení písemky. Sdílet jen s oprávněnou osobou?'))return;try{await navigator.clipboard.writeText(u.toString());showToast('Soukromý odkaz zkopírován.');}catch(_){prompt('Soukromý odkaz:',u.toString());}};
+ }catch(_){showToast('Odkaz se nepodařilo zašifrovat.','err');}
 }
 
 function showToast(msg, kind='ok'){
@@ -363,8 +379,12 @@ async function pollRoom(){
   const data=await res.json();
   if(epoch!==roomEpoch)return;
   if(!data||data.ok===false||!Array.isArray(data.participants)||(data.code&&data.code!==code))throw Error('Neplatná odpověď');
-  if(Number.isFinite(data.expires)){roomSession.expires=Math.min(roomSession.expires,data.expires);saveSession();}
-  lastSuccess=Date.now();renderRoster(data);connection('Server dostupný · aktualizováno '+new Date(lastSuccess).toLocaleTimeString('cs-CZ'),'good');
+  if(Number.isFinite(data.expires))roomSession.expires=Math.min(roomSession.expires,data.expires);
+  if(Date.now()/1000>=roomSession.expires){finishLocal('Platnost místnosti skončila.');return;}
+  if(!roomSession.ownerToken&&roomSession.sealed&&!roomSession.namesOpened&&tokenOK(data.shareKey)){
+    const room=roomSession;try{const names=await openNames(room,data.shareKey);if(epoch!==roomEpoch||room!==roomSession)return;room.names=names;aliasMap=names;room.namesOpened=true;displayAliases();renderEditor();updateShareLink(code);}catch(_){if(epoch!==roomEpoch)return;room.namesOpened=true;showToast('Jména ze sdíleného odkazu nelze rozšifrovat.','err');}
+  }
+  saveSession();lastSuccess=Date.now();renderRoster(data);connection('Server dostupný · aktualizováno '+new Date(lastSuccess).toLocaleTimeString('cs-CZ'),'good');
  }catch(e){
   if(epoch===roomEpoch)connection('Nelze ověřit stav žáků. '+(lastSuccess?'Poslední data '+new Date(lastSuccess).toLocaleTimeString('cs-CZ')+'.':'Zatím bez dat.'),'bad');
  }finally{
@@ -402,10 +422,10 @@ async function generate(){
  if(code.length!==3||!Number.isFinite(fromMs)||!Number.isFinite(toMs)||toMs<=Date.now()||toMs<=fromMs||toMs-fromMs>300000||day!==toLocalDayStr(toMs)){showToast('Zkontroluj kód a platnost QR (max. 5 min).','err');return;}
  if(!aliases.length){showToast('Přidej alespoň jednoho žáka.','err');return;}
  if(!Number.isInteger(minutes)||minutes<1||minutes>180){showToast('Délka písemky 1–180 minut.','err');return;}
- const ownerToken=token(),viewToken=token(),joinToken=token(),fromTs=Math.floor(fromMs/1000),toTs=Math.floor(toMs/1000);
- const data=await fetchJSON(API('api/qr'),{method:'POST',body:JSON.stringify({type:'START',code,day,fromTs,toTs,expSec:toTs-fromTs,aliases,examMinutes:minutes,ownerToken,viewToken,joinToken})});
+ const ownerToken=token(),viewToken=token(),joinToken=token(),shareKey=token(),fromTs=Math.floor(fromMs/1000),toTs=Math.floor(toMs/1000);
+ const data=await fetchJSON(API('api/qr'),{method:'POST',body:JSON.stringify({type:'START',code,day,fromTs,toTs,expSec:toTs-fromTs,aliases,examMinutes:minutes,ownerToken,viewToken,joinToken,shareKey})});
  const inner=data?.inner;if(inner?.privacyVersion!==3||inner.code!==code||inner.joinToken!==joinToken||!Number.isFinite(data.expires))throw Error('Neplatná odpověď serveru.');
- roomSession={code,day,ownerToken,viewToken,expires:data.expires,names,qr:inner};saveSession();
+ roomSession={code,day,ownerToken,viewToken,shareKey,expires:data.expires,names,qr:inner};saveSession();
  draft={};activeQR=inner;clockEnd=data.expires*1000;startRoom(code,day);$('aliasDetails').open=true;syncControls();
  try{await drawQR(JSON.stringify({payload:JSON.stringify(inner)}));}catch(_){showToast('Místnost vytvořena, QR nelze vykreslit. Obnov stránku.','err');}
  updateClocks();showToast('Místnost vytvořena.');
@@ -471,7 +491,7 @@ $('copyAliases').onclick=async()=>{try{await navigator.clipboard.writeText($('al
 function restore(){
  let incoming=null;const u=new URL(location.href);
  if(u.hash.startsWith('#view=')){try{incoming=JSON.parse(decodeURIComponent(u.hash.slice(6)));}catch(_){}u.hash='';u.search='';history.replaceState(null,'',u.toString());
-  if(validSession(incoming)){roomSession={code:incoming.code,day:incoming.day,viewToken:incoming.viewToken,expires:incoming.expires,names:sanitizeMap(incoming.names)};saveSession();}else{connection('Odkaz je neplatný nebo vypršel.','bad');return;}}
+  if(validSession(incoming)&&validSealed(incoming.sealed)){roomSession={code:incoming.code,day:incoming.day,viewToken:incoming.viewToken,expires:incoming.expires,names:{},sealed:incoming.sealed};saveSession();}else{connection('Odkaz je neplatný nebo vypršel.','bad');return;}}
  else {try{const x=JSON.parse(sessionStorage.getItem(SESSION_KEY)||'null');if(validSession(x)){roomSession=x;roomSession.names=sanitizeMap(x.names);}else{if(x?.day&&x?.code)sessionStorage.removeItem(violationStoreKey(x.day,x.code));sessionStorage.removeItem(SESSION_KEY);}}catch(_){}}
  if(roomSession){activeQR=roomSession.ownerToken?roomSession.qr:null;codeEl.value=roomSession.code;clockEnd=roomSession.expires*1000;if(activeQR){$('from').value=toInputDate(new Date(activeQR.fromTs*1000));$('to').value=toInputDate(new Date(activeQR.toTs*1000));drawQR(JSON.stringify({payload:JSON.stringify(activeQR)})).catch(()=>{});}startRoom(roomSession.code,roomSession.day);}
 }
