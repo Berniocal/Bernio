@@ -115,7 +115,7 @@ summary{cursor:pointer;color:var(--muted);font-weight:600;font-size:13px}
       <summary>Nastavení</summary>
       <div class="settings">
         <div><label for="expected">Počet žáků</label><input id="expected" type="number" min="0" max="200" value="0"></div>
-        <div><label for="duration">Místní odpočet (min)</label><input id="duration" type="number" min="1" max="180" value="45"></div>
+        <div><label for="duration">Délka písemky (min)</label><input id="duration" type="number" min="1" max="180" value="45"></div>
         <div class="tools"><button id="clockStart" type="button">Spustit</button><button id="clockStop" type="button">Zastavit</button><span id="clock" class="clock">—</span></div>
         <div class="tools"><a id="shareLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none">Otevřít na jiném PC</a><button id="copyLink" type="button" style="display:none">Kopírovat odkaz</button></div>
       </div>
@@ -454,6 +454,8 @@ async function generate(){
   const count=Number($('expected').value);
   if(!labels.length&&(!Number.isInteger(count)||count<1||count>200)){showToast('Zadej seznam nebo počet žáků (1–200).','err');return;}
   if(labels.length>200){showToast('Maximálně 200 žáků.','err');return;}
+  const examMinutes=Number($('duration').value);
+  if(!Number.isInteger(examMinutes)||examMinutes<1||examMinutes>180){showToast('Délka písemky musí být 1–180 minut.','err');return;}
   const assigned=makeAliases(labels.length?labels:Array.from({length:count},(_,i)=>'Žák '+(i+1)));
   let data;
   try{
@@ -466,7 +468,7 @@ async function generate(){
         fromTs: fromSec,
         toTs: toSec,
         expSec,
-        aliases:Object.keys(assigned)
+        aliases:Object.keys(assigned),examMinutes
       })
     });
   }catch(e){
