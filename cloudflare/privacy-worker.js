@@ -41,7 +41,7 @@ export default {
   const bad=(error,status=400)=>json({ok:false,error},status);
   if(origin&&!ORIGINS.has(origin))return bad("Origin not allowed",403);
   if(method==="OPTIONS")return new Response(null,{status:204,headers});
-  if(path==="/api/health"&&method==="GET")return json({ok:true,privacyVersion:3});
+  if(path==="/api/health"&&method==="GET")return json({ok:true,privacyVersion:3,features:{addStudent:true}});
 
   if(!env.DB)return bad("Database unavailable",503);
   const db=env.DB,t=now(),today=dayCZ(t*1000);
@@ -65,6 +65,17 @@ export default {
     }catch(e){if(/unique|constraint/i.test(String(e?.message||e)))return bad("Code already used today",409);throw e;}
     const inner={type:"START",code,day,ts:t,expSec:to-from,fromTs:from,toTs:to,privacyVersion:3,joinToken};
     return json({inner,expires:to+minutes*60,wrapped:{payload:JSON.stringify(inner)}});
+   }
+   if(path==="/api/aliases"&&method==="POST"){
+    const b=await req.json().catch(()=>({})),code=b.code,alias=b.alias;
+    if(!validCode(code)||b.day!==today||!validAlias(alias))return bad("Bad room or student number");
+    const token=bearer(req);if(!token)return bad("Room owner key required",401);
+    const keyHash=await hash(token);
+    // Single SQL statement: authorize, enforce join window and avoid reopening closed rooms.
+    const result=await prep(db,`INSERT OR IGNORE INTO private3_aliases(day,code,alias)
+      SELECT day,code,? FROM private3_rooms WHERE day=? AND code=? AND owner_hash=? AND to_ts>=? AND expires>?`,alias,today,code,keyHash,t,t).run();
+    if(!changes(result))return bad("Číslo již existuje, místnost není dostupná nebo platnost QR skončila.",409);
+    return json({ok:true,alias});
    }
    if(path==="/api/join"&&method==="POST"){
     const b=await req.json().catch(()=>({})),code=b.code,alias=b.name??b.ident??b.nickname;
@@ -102,7 +113,8 @@ export default {
     if(!room)return bad("Room closed or not found",404);
     const {results}=await prep(db,`SELECT p.alias,p.since_ts,p.last_seen,p.visible,p.online,p.locked,p.violations,p.last_reason FROM private3_participants p JOIN private3_rooms r ON p.day=r.day AND p.code=r.code
      WHERE p.day=? AND p.code=? AND r.expires>? ORDER BY p.since_ts`,today,code,t).all();
-    return json({ok:true,code,day:today,now:t,expires:room.expires,shareKey:room.share_key,participants:results.map(p=>({name:p.alias,since:p.since_ts,lastSeen:p.last_seen,visible:!!p.visible,online:!!p.online,locked:!!p.locked,violations:p.violations,lastReason:p.last_reason}))});
+    const assigned=await prep(db,"SELECT a.alias FROM private3_aliases a JOIN private3_rooms r ON a.day=r.day AND a.code=r.code WHERE a.day=? AND a.code=? AND r.expires>? ORDER BY CAST(a.alias AS INTEGER)",today,code,t).all();
+    return json({ok:true,code,day:today,now:t,expires:room.expires,shareKey:room.share_key,aliases:assigned.results.map(a=>a.alias),participants:results.map(p=>({name:p.alias,since:p.since_ts,lastSeen:p.last_seen,visible:!!p.visible,online:!!p.online,locked:!!p.locked,violations:p.violations,lastReason:p.last_reason}))});
    }
    if(path==="/api/close"&&method==="POST"){
     const b=await req.json().catch(()=>({}));if(!validCode(b.code)||b.day!==today)return bad("Bad room");
