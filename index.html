@@ -3241,7 +3241,9 @@ function roundForDisplay(x){
  const n=state.fix!=null?state.fix:digits-1-Math.floor(Math.log10(Math.abs(x)));
  const [m,e='0']=Math.abs(x).toString().split('e');
  const shifted=Number(m+'e'+(Number(e)+n));
- return Math.sign(x)*Number(Math.round(shifted)+'e'+(-n));
+ if(state.fix!=null&&shifted>=Number.MAX_SAFE_INTEGER)return x;
+ const [rm,re='0']=Math.round(shifted).toString().split('e');
+ return Math.sign(x)*Number(rm+'e'+(Number(re)-n));
 }
 function fact(n){ if(!Number.isInteger(n)||n<0) return NaN; if(n>69) return Infinity; let r=1; for(let i=2;i<=n;i++) r*=i; return r; }
 function gcd(a,b){ if(!Number.isFinite(a)||!Number.isFinite(b))return NaN; a=Math.trunc(Math.abs(a)); b=Math.trunc(Math.abs(b)); if(a===0)return b; if(b===0)return a; while(b){ const t=b; b=a%b; a=t; } return a; }
